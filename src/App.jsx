@@ -6,9 +6,10 @@ import {
   Plus, Trash2, Send, Zap, Clock, Weight, Syringe,
   FileText, Cat, Dog, Loader2,
   X, ShieldCheck, TrendingUp, Activity, Sparkles,
-  PawPrint, PhoneCall, Calendar, RotateCcw, Scale,
+  PawPrint, PhoneCall, Calendar, RotateCcw, Scale, ImagePlus,
   Crown, Lock, LogIn, LogOut, CreditCard, Mail,
-  ArrowRight, Lightbulb, WifiOff, RefreshCw, Check, Radio
+  ArrowRight, Lightbulb, WifiOff, RefreshCw, Check, Radio,
+  Printer, Copy, Ticket, Gift, BarChart3
 } from "lucide-react";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -17,6 +18,74 @@ const fmtTime = (d) =>
   `${pad(d.getHours() % 12 || 12)}:${pad(d.getMinutes())} ${d.getHours() >= 12 ? "PM" : "AM"}`;
 const fmtFull = (d) =>
   `${fmtTime(d)}, ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+
+const FREE_DAILY_AI_LIMIT = 3;
+const getLocalDayKey = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+// Deterministic 30-day weight & calorie history builder per pet
+const build30DayTrends = (pet, todayCalories) => {
+  const baseWeight = Number(pet.weight) || 10;
+  const targetKcal = Number(pet.kcal) || 600;
+  const seedOffset = (pet.id % 7) * 0.13;
+  const today = new Date();
+
+  const points = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const label = i === 0 ? "Today" : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const wave = Math.sin((29 - i) * 0.45 + seedOffset);
+    const subtleDrift = ((29 - i) / 29) * 0.15;
+    const weight =
+      i === 0
+        ? Number(baseWeight.toFixed(1))
+        : Number((baseWeight - 0.12 + subtleDrift + wave * 0.18).toFixed(1));
+
+    const calWave = Math.cos((29 - i) * 0.65 + seedOffset);
+    const calories =
+      i === 0
+        ? Math.max(0, todayCalories || 0)
+        : Math.max(120, Math.round(targetKcal * (0.92 + calWave * 0.12)));
+
+    points.push({
+      dayIndex: 30 - i,
+      label,
+      weight,
+      calories,
+      target: targetKcal,
+    });
+  }
+  return points;
+};
+
+// Clipboard helper with fallback
+const copyTextToClipboard = async (text) => {
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(ta);
+  }
+};
 
 // ─── Compatible 3rd-Party Smart Feeders (Software-First Ecosystem) ──────────
 const COMPATIBLE_DEVICES = [
@@ -46,6 +115,50 @@ const COMPATIBLE_DEVICES = [
     protocol: "Tuya Cloud v3.3",
     signal: "-58 dBm",
     features: ["Universal Kibble Relay", "Water Reservoir Sync", "Auto-Feed Cache"],
+  },
+];
+
+// ─── Thai Partner Vet & Pet Shop Vouchers (Premium Perks) ─────────────────────
+const PARTNER_VOUCHERS = [
+  {
+    id: "thonglor-vet",
+    partner: "Thonglor Pet Hospital",
+    category: "Veterinary Clinic",
+    discount: "15% OFF",
+    description: "Annual Checkup & Core Vaccines across all Bangkok branches.",
+    code: "PETPALVET15",
+    validUntil: "Valid through Dec 2026",
+    accent: "from-[#1E4D3B] to-[#4A7C59]",
+  },
+  {
+    id: "bangkok-pet-mart",
+    partner: "Bangkok Pet Mart",
+    category: "Pet Nutrition & Shop",
+    discount: "200 THB OFF",
+    description: "Premium Kibble & Wet Food orders over 1,000 THB.",
+    code: "PAWFOOD200",
+    validUntil: "Online & In-Store",
+    accent: "from-[#E07A5F] to-amber-500",
+  },
+  {
+    id: "happy-tails-spa",
+    partner: "Happy Tails Grooming",
+    category: "Grooming & Wellness",
+    discount: "20% OFF",
+    description: "Full Grooming Package including herbal coat bath & nail trim.",
+    code: "TAILSSPA20",
+    validUntil: "Weekdays & Weekends",
+    accent: "from-amber-500 to-orange-500",
+  },
+  {
+    id: "tele-vet-247",
+    partner: "24/7 Vet Tele-Consult",
+    category: "Telehealth",
+    discount: "1 Free Video Call",
+    description: "Instant 15-min consultation with a licensed Thai veterinarian.",
+    code: "TELEVETFREE",
+    validUntil: "1x per billing cycle",
+    accent: "from-[#4A7C59] to-teal-600",
   },
 ];
 
@@ -137,7 +250,8 @@ const SectionTitle = ({ icon: Icon, iconClass = "text-amber-500", children }) =>
 
 const Badge = ({ children, variant = "green" }) => {
   const styles = {
-    green:  "bg-emerald-50 text-emerald-700 border border-emerald-200",
+    green:  "bg-emerald-50 text-[#1E4D3B] border border-emerald-200",
+    sage:   "bg-[#4A7C59]/10 text-[#1E4D3B] border border-[#4A7C59]/30",
     amber:  "bg-amber-50  text-amber-700  border border-amber-200",
     red:    "bg-red-50    text-red-700    border border-red-200",
     blue:   "bg-blue-50   text-blue-700   border border-blue-200",
@@ -183,10 +297,10 @@ const Toast = ({ msg, type = "success", onClose }) => {
       ? "bg-teal-600"
       : type === "info"
       ? "bg-blue-600"
-      : "bg-emerald-600";
+      : "bg-[#1E4D3B]";
 
   return (
-    <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[300] animate-slide-down">
+    <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[300] animate-slide-down print:hidden">
       <div className={`${bg} text-white text-sm font-medium px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 min-w-80`}>
         {type === "error" || type === "warning" ? (
           <AlertTriangle size={18} className="shrink-0" />
@@ -208,7 +322,7 @@ const Toast = ({ msg, type = "success", onClose }) => {
 const EmergencyModal = ({ pet, onDismiss }) => {
   const [contacted, setContacted] = useState(false);
   return (
-    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 print:hidden">
       <div className="bg-white rounded-3xl overflow-hidden shadow-2xl w-full max-w-md animate-slide-down">
         <div className="bg-red-600 px-6 py-5 flex items-center gap-4">
           <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center animate-pulse">
@@ -279,7 +393,7 @@ const SignInModal = ({ onSignIn, onDismiss, promptReason }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[220] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-[220] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 print:hidden">
       <div className="bg-white rounded-3xl overflow-hidden shadow-2xl w-full max-w-md animate-slide-down">
         <div className="bg-gradient-to-r from-amber-500 to-[#E07A5F] px-6 py-5 flex items-center justify-between text-white">
           <div className="flex items-center gap-3">
@@ -290,7 +404,7 @@ const SignInModal = ({ onSignIn, onDismiss, promptReason }) => {
               <p className="font-bold text-base">
                 {authMode === "signin" ? "Sign In to PetPal" : "Create PetPal Account"}
               </p>
-              <p className="text-amber-100 text-xs">Cloud sync for schedules, AI & smart feeders</p>
+              <p className="text-amber-100 text-xs">Cloud sync for schedules, AI &amp; smart feeders</p>
             </div>
           </div>
           <button onClick={onDismiss} className="text-white/80 hover:text-white">
@@ -306,7 +420,6 @@ const SignInModal = ({ onSignIn, onDismiss, promptReason }) => {
             </div>
           )}
 
-          {/* Mode Toggle */}
           <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-xl">
             <button
               type="button"
@@ -424,9 +537,9 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[230] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-[230] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 print:hidden">
       <div className="bg-white rounded-3xl overflow-hidden shadow-2xl w-full max-w-md animate-slide-down">
-        <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-5 flex items-center justify-between text-white">
+        <div className="bg-gradient-to-r from-[#1E4D3B] to-[#4A7C59] px-6 py-5 flex items-center justify-between text-white">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
               <Crown size={20} />
@@ -451,7 +564,7 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-stone-500">Selected Plan</span>
-              <span className="text-xs font-bold text-amber-700">
+              <span className="text-xs font-bold text-[#1E4D3B]">
                 PetPal Premium ({isYearly ? "Yearly" : "Monthly"})
               </span>
             </div>
@@ -463,7 +576,7 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
             )}
             <div className="pt-2 border-t border-amber-200/70 flex items-center justify-between">
               <span className="text-sm font-bold text-stone-800">Total Due Today</span>
-              <span className="text-lg font-black text-amber-600">{priceLabel}</span>
+              <span className="text-lg font-black text-[#E07A5F]">{priceLabel}</span>
             </div>
           </div>
 
@@ -475,11 +588,11 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
                 onClick={() => setPaymentMethod("card")}
                 className={`p-3 rounded-xl border text-left transition-all ${
                   paymentMethod === "card"
-                    ? "border-amber-500 bg-amber-50/60 ring-2 ring-amber-200"
+                    ? "border-[#1E4D3B] bg-emerald-50/50 ring-2 ring-[#4A7C59]/30"
                     : "border-stone-200 bg-white hover:bg-stone-50"
                 }`}
               >
-                <CreditCard size={16} className="text-amber-600 mb-1" />
+                <CreditCard size={16} className="text-[#1E4D3B] mb-1" />
                 <p className="text-xs font-bold text-stone-800">Visa •••• 4242</p>
                 <p className="text-[10px] text-stone-400">Instant activation</p>
               </button>
@@ -488,11 +601,11 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
                 onClick={() => setPaymentMethod("promptpay")}
                 className={`p-3 rounded-xl border text-left transition-all ${
                   paymentMethod === "promptpay"
-                    ? "border-amber-500 bg-amber-50/60 ring-2 ring-amber-200"
+                    ? "border-[#1E4D3B] bg-emerald-50/50 ring-2 ring-[#4A7C59]/30"
                     : "border-stone-200 bg-white hover:bg-stone-50"
                 }`}
               >
-                <Sparkles size={16} className="text-blue-600 mb-1" />
+                <Sparkles size={16} className="text-[#E07A5F] mb-1" />
                 <p className="text-xs font-bold text-stone-800">PromptPay QR</p>
                 <p className="text-[10px] text-stone-400">Thai Banking App</p>
               </button>
@@ -503,12 +616,12 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
             <button
               onClick={handleConfirm}
               disabled={processing}
-              className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-amber-200 text-sm flex items-center justify-center gap-2"
+              className="flex-1 bg-gradient-to-r from-[#E07A5F] to-amber-500 hover:opacity-95 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-amber-200 text-sm flex items-center justify-center gap-2"
             >
               {processing ? (
                 <><Loader2 size={16} className="animate-spin" /> Activating...</>
               ) : (
-                <><Crown size={16} /> Confirm & Activate Premium</>
+                <><Crown size={16} /> Confirm &amp; Activate Premium</>
               )}
             </button>
             <button
@@ -526,20 +639,28 @@ const CheckoutModal = ({ billingCycle, user, onConfirm, onDismiss }) => {
 };
 
 // ─── Reusable Premium Plans Comparison Section ────────────────────────────────
-const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubscribe }) => {
+const PremiumPlansSection = ({
+  billingCycle,
+  setBillingCycle,
+  isPremium,
+  onSubscribe,
+  onGoToVouchers,
+}) => {
   const isYearly = billingCycle === "yearly";
 
   const freeFeatures = [
-    "Basic Reminders",
-    "Meal Schedule Management",
-    "Single Pet Profile",
-    "Connect 1 Compatible Wi-Fi Feeder",
+    "1 Pet Profile",
+    "Basic Meal Schedules & Reminders",
+    "3 Dr. Paws AI Questions/day (General Advice)",
+    "Single Smart Feeder Sync",
   ];
 
   const premiumFeatures = [
-    "Advanced Health & Calorie Tracking",
-    "Unlimited Additional Pet Profiles",
-    "Enhanced Dr. Paws AI Diagnostics & Priority Insights",
+    "Unlimited Pet Profiles",
+    "Unlimited Dr. Paws AI with Live Pet Data",
+    "30-Day Weight & Calorie Trend Charts",
+    "One-Click Vet Summary Export",
+    "Exclusive Partner Vet & Pet Shop Vouchers",
     "Multi-Device Smart Feeder Sync",
   ];
 
@@ -547,15 +668,15 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
     <div className="space-y-6">
       {/* Header & Billing Toggle */}
       <div className="flex flex-col items-center text-center space-y-3">
-        <div className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full">
-          <Crown size={13} className="text-amber-600" />
+        <div className="inline-flex items-center gap-1.5 bg-[#1E4D3B]/10 text-[#1E4D3B] text-xs font-bold px-3 py-1 rounded-full">
+          <Crown size={13} className="text-[#E07A5F]" />
           PetPal Membership Plans
         </div>
         <h2 className="text-2xl font-black text-stone-800">
           Software-First Pet Care, Scaled for Every Home
         </h2>
         <p className="text-sm text-stone-500 max-w-xl">
-          Start free with any compatible 3rd-party Wi-Fi feeder, or upgrade to PetPal Premium for AI diagnostics, unlimited pets, and multi-device sync.
+          Start free with any compatible 3rd-party Wi-Fi feeder, or upgrade to PetPal Premium for unlimited live-telemetry AI vet consults, 30-day analytics, vet exports, and Thai partner vouchers.
         </p>
 
         {/* Monthly / Yearly Toggle */}
@@ -567,7 +688,7 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
               !isYearly ? "bg-white text-stone-800 shadow-sm" : "text-stone-500 hover:text-stone-700"
             }`}
           >
-            Monthly
+            Monthly (199 THB)
           </button>
           <button
             type="button"
@@ -576,8 +697,8 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
               isYearly ? "bg-white text-stone-800 shadow-sm" : "text-stone-500 hover:text-stone-700"
             }`}
           >
-            <span>Yearly</span>
-            <span className="bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
+            <span>Yearly (2,000 THB)</span>
+            <span className="bg-[#4A7C59]/15 text-[#1E4D3B] text-[10px] font-bold px-2 py-0.5 rounded-full">
               Save 388 THB/year
             </span>
           </button>
@@ -598,7 +719,7 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
               <span className="text-sm text-stone-400 font-medium">/ forever</span>
             </div>
             <p className="text-xs text-stone-500 mb-6">
-              Essential smart feeder control and daily meal scheduling for one pet.
+              Essential smart feeder control, meal schedules, and general AI guidance for one pet.
             </p>
 
             <div className="space-y-3 mb-6">
@@ -622,15 +743,15 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
         </Card>
 
         {/* PetPal Premium */}
-        <div className="relative bg-gradient-to-b from-amber-50/80 via-white to-white rounded-2xl shadow-lg border-2 border-amber-400 p-6 flex flex-col justify-between">
-          <div className="absolute -top-3 right-6 bg-gradient-to-r from-amber-500 to-[#E07A5F] text-white text-[11px] font-bold px-3 py-1 rounded-full shadow-md">
+        <div className="relative bg-gradient-to-b from-amber-50/80 via-white to-white rounded-2xl shadow-lg border-2 border-[#E07A5F] p-6 flex flex-col justify-between">
+          <div className="absolute -top-3 right-6 bg-gradient-to-r from-[#1E4D3B] to-[#4A7C59] text-white text-[11px] font-bold px-3 py-1 rounded-full shadow-md">
             MOST POPULAR
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-bold text-amber-800 flex items-center gap-1.5">
-                <Crown size={16} className="text-amber-500" />
+              <span className="text-sm font-bold text-[#1E4D3B] flex items-center gap-1.5">
+                <Crown size={16} className="text-[#E07A5F]" />
                 PetPal Premium
               </span>
               {isPremium && <Badge variant="green">👑 Active Member</Badge>}
@@ -644,7 +765,7 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
                 {isYearly ? "/ year" : "/ month"}
               </span>
             </div>
-            <p className="text-xs font-semibold text-emerald-600 mb-5">
+            <p className="text-xs font-semibold text-[#4A7C59] mb-5">
               {isYearly
                 ? "Just ~167 THB/month — Save 388 THB/year vs monthly!"
                 : "Or switch to Yearly for 2,000 THB/year (Save 388 THB/year)"}
@@ -656,8 +777,8 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
             <div className="space-y-3 mb-6">
               {premiumFeatures.map((feat) => (
                 <div key={feat} className="flex items-start gap-2.5 text-sm text-stone-800 font-medium">
-                  <div className="w-5 h-5 rounded-full bg-amber-100 flex items-center justify-center shrink-0 mt-0.5">
-                    <Check size={12} className="text-amber-700" />
+                  <div className="w-5 h-5 rounded-full bg-[#4A7C59]/15 flex items-center justify-center shrink-0 mt-0.5">
+                    <Check size={12} className="text-[#1E4D3B]" />
                   </div>
                   <span>{feat}</span>
                 </div>
@@ -666,13 +787,23 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
           </div>
 
           {isPremium ? (
-            <div className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center gap-2">
-              <Crown size={16} /> 👑 PetPal Premium Active
+            <div className="space-y-2">
+              <div className="w-full py-3 rounded-xl font-bold text-sm bg-[#1E4D3B]/10 border border-[#4A7C59]/30 text-[#1E4D3B] flex items-center justify-center gap-2">
+                <Crown size={16} /> 👑 PetPal Premium Active
+              </div>
+              {onGoToVouchers && (
+                <button
+                  onClick={onGoToVouchers}
+                  className="w-full py-2.5 rounded-xl font-bold text-xs bg-[#E07A5F] hover:opacity-95 text-white transition-all flex items-center justify-center gap-1.5"
+                >
+                  <Ticket size={14} /> Claim Your Partner Vouchers
+                </button>
+              )}
             </div>
           ) : (
             <button
               onClick={onSubscribe}
-              className="w-full py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-[#E07A5F] hover:opacity-95 text-white shadow-lg shadow-amber-200 transition-all active:scale-95 flex items-center justify-center gap-2"
+              className="w-full py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#E07A5F] to-amber-500 hover:opacity-95 text-white shadow-lg shadow-amber-200 transition-all active:scale-95 flex items-center justify-center gap-2"
             >
               <Crown size={16} /> Subscribe Now
             </button>
@@ -685,7 +816,7 @@ const PremiumPlansSection = ({ billingCycle, setBillingCycle, isPremium, onSubsc
 
 // ─── Premium Modal Wrapper ────────────────────────────────────────────────────
 const PremiumModal = ({ billingCycle, setBillingCycle, isPremium, onSubscribe, onDismiss }) => (
-  <div className="fixed inset-0 z-[210] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div className="fixed inset-0 z-[210] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto print:hidden">
     <div className="bg-[#FAF8F5] rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-6 sm:p-8 relative animate-slide-down">
       <button
         onClick={onDismiss}
@@ -742,9 +873,9 @@ const AddPetModal = ({ onSave, onDismiss }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 print:hidden">
       <div className="bg-white rounded-3xl overflow-hidden shadow-2xl w-full max-w-md animate-slide-down">
-        <div className="bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-5 flex items-center justify-between text-white">
+        <div className="bg-gradient-to-r from-[#E07A5F] to-amber-500 px-6 py-5 flex items-center justify-between text-white">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
               <PawPrint size={20} />
@@ -781,7 +912,7 @@ const AddPetModal = ({ onSave, onDismiss }) => {
                   onClick={() => handleSpeciesChange(s)}
                   className={`py-2 rounded-xl text-xs font-semibold transition-all ${
                     form.species === s
-                      ? "bg-amber-500 text-white shadow-md shadow-amber-200"
+                      ? "bg-[#E07A5F] text-white shadow-md shadow-amber-200"
                       : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                   }`}
                 >
@@ -860,7 +991,7 @@ const AddPetModal = ({ onSave, onDismiss }) => {
           <div className="flex gap-3 pt-2">
             <button
               type="submit"
-              className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-semibold py-3 rounded-xl transition-all shadow-lg shadow-amber-200 text-sm"
+              className="flex-1 bg-[#E07A5F] hover:opacity-95 text-white font-semibold py-3 rounded-xl transition-all shadow-lg shadow-amber-200 text-sm"
             >
               Add Pet Profile
             </button>
@@ -900,16 +1031,16 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 print:hidden">
       <div className="bg-white rounded-3xl overflow-hidden shadow-2xl w-full max-w-md animate-slide-down">
-        <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 flex items-center justify-between text-white">
+        <div className="bg-gradient-to-r from-[#1E4D3B] to-[#4A7C59] px-6 py-5 flex items-center justify-between text-white">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
               <Calendar size={20} />
             </div>
             <div>
               <p className="font-bold text-base">Reschedule Vaccine Dose</p>
-              <p className="text-blue-100 text-xs">{vaccine.name} · {pet.name}</p>
+              <p className="text-emerald-100 text-xs">{vaccine.name} · {pet.name}</p>
             </div>
           </div>
           <button onClick={onDismiss} className="text-white/80 hover:text-white">
@@ -931,7 +1062,7 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
                 onClick={() => setMode("days")}
                 className={`py-2 rounded-xl text-xs font-semibold transition-all ${
                   mode === "days"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-200"
+                    ? "bg-[#1E4D3B] text-white shadow-md"
                     : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                 }`}
               >
@@ -942,7 +1073,7 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
                 onClick={() => setMode("date")}
                 className={`py-2 rounded-xl text-xs font-semibold transition-all ${
                   mode === "date"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-200"
+                    ? "bg-[#1E4D3B] text-white shadow-md"
                     : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                 }`}
               >
@@ -964,7 +1095,7 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
                     onClick={() => setDays(d)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                       days === d
-                        ? "bg-blue-100 text-blue-700 font-bold border border-blue-300"
+                        ? "bg-emerald-100 text-[#1E4D3B] font-bold border border-[#4A7C59]"
                         : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                     }`}
                   >
@@ -978,7 +1109,7 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
                   type="number"
                   min="1"
                   max="1000"
-                  className="w-24 text-xs border border-stone-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-300 bg-white"
+                  className="w-24 text-xs border border-stone-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-300 bg-white"
                   value={days}
                   onChange={(e) => setDays(Math.max(1, parseInt(e.target.value) || 1))}
                 />
@@ -989,7 +1120,7 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
               <label className="text-xs font-semibold text-stone-600 mb-1 block">Select Date</label>
               <input
                 type="date"
-                className="w-full text-xs border border-stone-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 bg-white"
+                className="w-full text-xs border border-stone-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-300 bg-white"
                 value={customDate}
                 onChange={(e) => setCustomDate(e.target.value)}
               />
@@ -999,8 +1130,8 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
           <div>
             <label className="text-xs font-semibold text-stone-600 mb-1 block">Optional Clinic Notes</label>
             <input
-              className="w-full text-xs border border-stone-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-300 bg-white"
-              placeholder="e.g. Scheduled with Dr. Vance at Westside Vet"
+              className="w-full text-xs border border-stone-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-300 bg-white"
+              placeholder="e.g. Scheduled at Thonglor Pet Hospital"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
@@ -1009,7 +1140,7 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
           <div className="flex gap-3 pt-2">
             <button
               onClick={handleSave}
-              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl transition-all shadow-lg shadow-blue-200 text-sm"
+              className="flex-1 bg-[#1E4D3B] hover:bg-[#4A7C59] text-white font-semibold py-2.5 rounded-xl transition-all shadow-lg text-sm"
             >
               Update Schedule
             </button>
@@ -1023,6 +1154,571 @@ const RescheduleVaccineModal = ({ vaccine, pet, onSave, onDismiss }) => {
         </div>
       </div>
     </div>
+  );
+};
+
+// ─── Official PetPal Veterinary Health Summary Export Modal ──────────────────
+const VetSummaryExportModal = ({ pet, vaccines, records, trends, onCopySuccess, onDismiss }) => {
+  const avgCalories = Math.round(
+    trends.reduce((sum, p) => sum + p.calories, 0) / Math.max(1, trends.length)
+  );
+  const consistentDays = trends.filter(
+    (p) => p.calories >= pet.kcal * 0.75 && p.calories <= pet.kcal * 1.25
+  ).length;
+  const consistencyPct = Math.round((consistentDays / Math.max(1, trends.length)) * 100);
+  const generatedOn = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  const buildPlainTextSummary = () => {
+    const vacLines = vaccines
+      .map((v) => `- ${v.name}: ${v.due}${v.lastDone ? ` (Last: ${v.lastDone})` : ""}`)
+      .join("\n");
+    const recLines = records
+      .map((r) => `- [${r.date}] ${r.type}: ${r.note}`)
+      .join("\n");
+
+    return [
+      "OFFICIAL PETPAL VETERINARY HEALTH SUMMARY",
+      `Generated: ${generatedOn}`,
+      "",
+      "PET PROFILE",
+      `Name: ${pet.name} (${pet.species})`,
+      `Breed: ${pet.breed} | Age: ${pet.age}`,
+      `Current Weight: ${pet.weight} kg | Daily Caloric Goal: ${pet.kcal} kcal`,
+      "",
+      "30-DAY NUTRITION & EATING CONSISTENCY",
+      `30-Day Avg Intake: ${avgCalories} kcal/day`,
+      `Eating Consistency: ${consistencyPct}% (${consistentDays}/30 days within target range)`,
+      "",
+      "VACCINATION HISTORY & SCHEDULE",
+      vacLines || "- None recorded",
+      "",
+      "MEDICAL RECORDS & ALLERGY NOTES",
+      recLines || "- None recorded",
+    ].join("\n");
+  };
+
+  const handleCopy = async () => {
+    const ok = await copyTextToClipboard(buildPlainTextSummary());
+    if (ok) {
+      onCopySuccess("📋 Official Veterinary Health Summary copied to clipboard!");
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    const { jsPDF } = await import("jspdf");
+    const pdf = new jsPDF({ unit: "mm", format: "a4" });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 16;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 40;
+
+    const ensureSpace = (height) => {
+      if (y + height > pageHeight - margin) {
+        pdf.addPage();
+        y = margin;
+      }
+    };
+    const addSection = (title) => {
+      ensureSpace(12);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(11);
+      pdf.setTextColor(30, 77, 59);
+      pdf.text(title.toUpperCase(), margin, y);
+      y += 7;
+    };
+    const addLine = (label, value) => {
+      const lines = pdf.splitTextToSize(`${label}: ${value}`, contentWidth);
+      ensureSpace(lines.length * 5 + 2);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(55, 65, 81);
+      pdf.text(lines, margin, y);
+      y += lines.length * 5 + 2;
+    };
+
+    pdf.setFillColor(30, 77, 59);
+    pdf.rect(0, 0, pageWidth, 30, "F");
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(16);
+    pdf.text("PetPal Veterinary Health Summary", margin, 13);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    pdf.text(`Official report · Generated ${generatedOn}`, margin, 21);
+
+    addSection("Pet Profile");
+    addLine("Name", `${pet.name} (${pet.species})`);
+    addLine("Breed", pet.breed);
+    addLine("Age", pet.age);
+    addLine("Current Weight", `${pet.weight} kg`);
+
+    addSection("30-Day Calorie & Weight Summary");
+    addLine("Average Daily Calorie Intake", `${avgCalories} kcal/day`);
+    addLine("Daily Calorie Target", `${pet.kcal} kcal`);
+    addLine("Eating Consistency", `${consistencyPct}% (${consistentDays}/30 days within target range)`);
+    const weights = trends.map((point) => Number(point.weight)).filter(Number.isFinite);
+    const avgWeight = weights.length
+      ? (weights.reduce((sum, weight) => sum + weight, 0) / weights.length).toFixed(1)
+      : pet.weight;
+    addLine("30-Day Average Weight", `${avgWeight} kg`);
+    addLine("Latest Weight", `${pet.weight} kg`);
+
+    addSection("Vaccination Records & Next Due Dates");
+    vaccines.forEach((vaccine) => {
+      addLine(vaccine.name, `${vaccine.due}${vaccine.lastDone ? ` · Last: ${vaccine.lastDone}` : ""}`);
+    });
+    if (!vaccines.length) addLine("Vaccines", "None recorded");
+
+    addSection("Medical Records & Allergy Notes");
+    records.forEach((record) => {
+      addLine(`[${record.date}] ${record.type}`, record.note);
+    });
+    if (!records.length) addLine("Medical records", "None recorded");
+
+    const safePetName = pet.name.trim().replace(/[^a-z0-9_-]+/gi, "_") || "Pet";
+    const filename = `PetPal_Vet_Summary_${safePetName}.pdf`;
+    pdf.save(filename);
+    onCopySuccess(`✅ Downloaded ${filename}`);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[240] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto print-area">
+      <div id="printable-vet-summary" className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto animate-slide-down">
+        {/* Official Header */}
+        <div className="bg-gradient-to-r from-[#1E4D3B] to-[#4A7C59] px-6 py-5 text-white flex items-start justify-between gap-4 print:bg-white print:text-stone-900 print:border-b print:border-stone-300">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl print:border print:border-stone-200">
+              {pet.emoji}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-200 print:text-[#1E4D3B]">
+                  Official PetPal Report
+                </p>
+              </div>
+              <h3 className="text-lg font-black leading-tight">
+                Official PetPal Veterinary Health Summary
+              </h3>
+              <p className="text-xs text-emerald-100 mt-0.5 print:text-stone-500">
+                Generated {generatedOn} · Verified Smart Telemetry &amp; Medical Vault
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onDismiss}
+            className="text-white/80 hover:text-white print:hidden"
+            aria-label="Close summary modal"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Summary Body */}
+        <div className="p-6 space-y-5">
+          {/* Pet Profile Grid */}
+          <div className="bg-[#FAF8F5] border border-stone-200 rounded-2xl p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-3">
+              Patient Profile
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <p className="text-[11px] text-stone-400">Pet Name</p>
+                <p className="text-sm font-bold text-stone-800">{pet.name} ({pet.species})</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-stone-400">Breed</p>
+                <p className="text-sm font-bold text-stone-800">{pet.breed}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-stone-400">Age</p>
+                <p className="text-sm font-bold text-stone-800">{pet.age}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-stone-400">Current Weight</p>
+                <p className="text-sm font-bold text-[#1E4D3B]">{pet.weight} kg</p>
+              </div>
+            </div>
+          </div>
+
+          {/* 30-Day Nutrition & Eating Consistency */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="p-4 rounded-2xl border border-stone-200 bg-white">
+              <p className="text-xs text-stone-400 font-semibold">30-Day Average Calorie Intake</p>
+              <p className="text-2xl font-black text-[#E07A5F] mt-1">
+                {avgCalories} <span className="text-xs font-semibold text-stone-500">kcal / day</span>
+              </p>
+              <p className="text-[11px] text-stone-400 mt-1">Daily target: {pet.kcal} kcal</p>
+            </div>
+            <div className="p-4 rounded-2xl border border-stone-200 bg-white">
+              <p className="text-xs text-stone-400 font-semibold">30-Day Eating Consistency</p>
+              <p className="text-2xl font-black text-[#1E4D3B] mt-1">
+                {consistencyPct}% <span className="text-xs font-semibold text-stone-500">({consistentDays}/30 days)</span>
+              </p>
+              <p className="text-[11px] text-stone-400 mt-1">Days within ±25% of caloric target</p>
+            </div>
+          </div>
+
+          {/* Vaccination History */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2.5 flex items-center gap-1.5">
+              <Syringe size={13} className="text-[#1E4D3B]" /> Vaccination History &amp; Next Due Dates
+            </p>
+            <div className="border border-stone-200 rounded-2xl divide-y divide-stone-100 overflow-hidden">
+              {vaccines.map((v) => (
+                <div key={v.id} className="px-4 py-2.5 flex items-center justify-between text-xs bg-white">
+                  <div>
+                    <span className="font-bold text-stone-800">{v.name}</span>
+                    {v.lastDone && <span className="text-stone-400 ml-2">· Last: {v.lastDone}</span>}
+                  </div>
+                  <Badge variant={v.done ? "green" : "amber"}>{v.due}</Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Medical Records & Allergy Notes */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2.5 flex items-center gap-1.5">
+              <FileText size={13} className="text-[#E07A5F]" /> Medical Records &amp; Allergy Notes
+            </p>
+            <div className="space-y-2">
+              {records.map((r) => (
+                <div key={r.id} className="p-3 rounded-xl border border-stone-200 bg-stone-50/60 text-xs">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-bold text-stone-800">{r.type}</span>
+                    <span className="text-stone-400">{r.date}</span>
+                  </div>
+                  <p className="text-stone-600">{r.note}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-stone-100 print:hidden">
+            <button
+              onClick={() => window.print()}
+              className="flex-1 bg-[#1E4D3B] hover:bg-[#4A7C59] text-white font-bold text-sm py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-md print:hidden"
+            >
+              <Printer size={15} /> Print / Save as PDF
+            </button>
+            <button
+              onClick={handleDownloadPdf}
+              className="flex-1 bg-[#4A7C59] hover:bg-[#1E4D3B] text-white font-bold text-sm py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-md print:hidden"
+            >
+              <FileText size={15} /> Download PDF
+            </button>
+            <button
+              onClick={handleCopy}
+              className="flex-1 bg-[#E07A5F] hover:opacity-95 text-white font-bold text-sm py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-md print:hidden"
+            >
+              <Copy size={15} /> Copy Summary Text
+            </button>
+            <button
+              onClick={onDismiss}
+              className="bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold text-sm px-5 py-3 rounded-xl transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── Custom SVG 30-Day Weight & Calorie Trend Charts (No External Library) ────
+const ThirtyDayTrendsSection = ({ pet, caloriesConsumed, isPremium, onOpenPremium }) => {
+  const [chartMode, setChartMode] = useState("weight"); // 'weight' | 'calories'
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+
+  const trends = build30DayTrends(pet, caloriesConsumed);
+  const avgWeight = (trends.reduce((s, p) => s + p.weight, 0) / trends.length).toFixed(1);
+  const avgCalories = Math.round(trends.reduce((s, p) => s + p.calories, 0) / trends.length);
+
+  // SVG layout dimensions
+  const width = 680;
+  const height = 210;
+  const padX = 44;
+  const padTop = 20;
+  const padBottom = 30;
+  const plotW = width - padX * 2;
+  const plotH = height - padTop - padBottom;
+
+  const weights = trends.map((p) => p.weight);
+  const minW = Math.min(...weights) - 0.3;
+  const maxW = Math.max(...weights) + 0.3;
+  const spanW = Math.max(0.5, maxW - minW);
+
+  const cals = trends.map((p) => p.calories);
+  const maxC = Math.max(pet.kcal * 1.25, ...cals, 200);
+
+  const linePoints = trends.map((p, i) => {
+    const x = padX + (i / (trends.length - 1)) * plotW;
+    const y = padTop + plotH - ((p.weight - minW) / spanW) * plotH;
+    return { x, y, ...p };
+  });
+
+  const linePath = linePoints
+    .map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+    .join(" ");
+  const areaPath = `${linePath} L ${linePoints[linePoints.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${linePoints[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+  const activePoint = hoveredIdx !== null ? trends[hoveredIdx] : trends[trends.length - 1];
+
+  return (
+    <Card className="p-6 border-stone-200 relative overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <BarChart3 size={18} className="text-[#1E4D3B]" />
+            <h3 className="text-base font-bold text-stone-800">30-Day Weight &amp; Calorie Trends</h3>
+            {isPremium ? <Badge variant="green">👑 Premium Active</Badge> : <Badge variant="amber">Premium</Badge>}
+          </div>
+          <p className="text-xs text-stone-500 mt-0.5">
+            30-day rolling metabolic &amp; intake telemetry for {pet.name}
+          </p>
+        </div>
+
+        {/* Chart Mode Toggle */}
+        <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => { setChartMode("weight"); setHoveredIdx(null); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              chartMode === "weight" ? "bg-[#1E4D3B] text-white shadow-sm" : "text-stone-600 hover:text-stone-800"
+            }`}
+          >
+            Weight Trend (kg)
+          </button>
+          <button
+            type="button"
+            onClick={() => { setChartMode("calories"); setHoveredIdx(null); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              chartMode === "calories" ? "bg-[#E07A5F] text-white shadow-sm" : "text-stone-600 hover:text-stone-800"
+            }`}
+          >
+            Calorie Intake (kcal)
+          </button>
+        </div>
+      </div>
+
+      {/* Chart Content (blurred when on Free Plan) */}
+      <div className="relative">
+        <div className={!isPremium ? "blur-sm pointer-events-none select-none opacity-65" : ""}>
+          {/* KPI + Hover Readout Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-xl px-4 py-2.5">
+              <p className="text-[11px] text-stone-400 font-semibold">30-Day Avg Weight</p>
+              <p className="text-base font-black text-[#1E4D3B]">{avgWeight} kg</p>
+            </div>
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-xl px-4 py-2.5">
+              <p className="text-[11px] text-stone-400 font-semibold">30-Day Avg Calories</p>
+              <p className="text-base font-black text-[#E07A5F]">{avgCalories} kcal/day</p>
+            </div>
+            <div className="bg-emerald-50/60 border border-emerald-200/70 rounded-xl px-4 py-2.5">
+              <p className="text-[11px] text-[#4A7C59] font-semibold">
+                {hoveredIdx !== null ? `Selected (${activePoint.label})` : "Latest (Today)"}
+              </p>
+              <p className="text-base font-black text-[#1E4D3B]">
+                {chartMode === "weight"
+                  ? `${activePoint.weight} kg`
+                  : `${activePoint.calories} / ${activePoint.target} kcal`}
+              </p>
+            </div>
+          </div>
+
+          {/* SVG Visualization */}
+          <div className="w-full overflow-x-auto">
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full h-56 min-w-[480px]"
+              role="img"
+              aria-label={`30-day ${chartMode} chart for ${pet.name}`}
+            >
+              <defs>
+                <linearGradient id="weightAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#4A7C59" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#4A7C59" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+
+              {/* Horizontal Gridlines */}
+              {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+                const y = padTop + plotH * (1 - t);
+                const valLabel =
+                  chartMode === "weight"
+                    ? (minW + spanW * t).toFixed(1)
+                    : Math.round(maxC * t);
+                return (
+                  <g key={t}>
+                    <line
+                      x1={padX}
+                      y1={y}
+                      x2={width - padX}
+                      y2={y}
+                      stroke="#E7E5E4"
+                      strokeDasharray="3 3"
+                    />
+                    <text
+                      x={padX - 8}
+                      y={y + 4}
+                      textAnchor="end"
+                      fontSize="10"
+                      fill="#78716C"
+                    >
+                      {valLabel}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {chartMode === "weight" ? (
+                <>
+                  <path d={areaPath} fill="url(#weightAreaGrad)" />
+                  <path
+                    d={linePath}
+                    fill="none"
+                    stroke="#1E4D3B"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {linePoints.map((pt, i) => {
+                    const isHovered = hoveredIdx === i;
+                    return (
+                      <g key={pt.dayIndex}>
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={isHovered ? 6 : i === linePoints.length - 1 ? 4.5 : 3}
+                          fill={isHovered ? "#E07A5F" : "#1E4D3B"}
+                          stroke="#FFFFFF"
+                          strokeWidth="1.5"
+                          className="cursor-pointer transition-all"
+                          onMouseEnter={() => setHoveredIdx(i)}
+                          onMouseLeave={() => setHoveredIdx(null)}
+                        />
+                        {isHovered && (
+                          <g transform={`translate(${Math.min(width - 115, Math.max(padX, pt.x - 48))}, ${Math.max(4, pt.y - 38)})`}>
+                            <rect width="96" height="28" rx="8" fill="#1E4D3B" />
+                            <text x="48" y="12" textAnchor="middle" fontSize="9" fill="#D1FAE5" fontWeight="600">
+                              {pt.label}
+                            </text>
+                            <text x="48" y="23" textAnchor="middle" fontSize="10" fill="#FFFFFF" fontWeight="700">
+                              {pt.weight} kg
+                            </text>
+                          </g>
+                        )}
+                      </g>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  {/* Target Calorie Line */}
+                  {(() => {
+                    const targetY = padTop + plotH - (pet.kcal / maxC) * plotH;
+                    return (
+                      <g>
+                        <line
+                          x1={padX}
+                          y1={targetY}
+                          x2={width - padX}
+                          y2={targetY}
+                          stroke="#1E4D3B"
+                          strokeWidth="1.5"
+                          strokeDasharray="5 4"
+                        />
+                        <text x={width - padX} y={targetY - 5} textAnchor="end" fontSize="9.5" fill="#1E4D3B" fontWeight="700">
+                          Target: {pet.kcal} kcal
+                        </text>
+                      </g>
+                    );
+                  })()}
+
+                  {trends.map((p, i) => {
+                    const slotW = plotW / trends.length;
+                    const barW = Math.max(8, slotW - 4);
+                    const x = padX + i * slotW + 2;
+                    const barH = Math.max(2, (p.calories / maxC) * plotH);
+                    const y = padTop + plotH - barH;
+                    const isHovered = hoveredIdx === i;
+                    const hitGoal = p.calories >= pet.kcal * 0.8;
+                    return (
+                      <g key={p.dayIndex}>
+                        <rect
+                          x={x}
+                          y={y}
+                          width={barW}
+                          height={barH}
+                          rx="3"
+                          fill={isHovered ? "#1E4D3B" : hitGoal ? "#E07A5F" : "#F59E0B"}
+                          opacity={isHovered ? 1 : 0.88}
+                          className="cursor-pointer transition-all"
+                          onMouseEnter={() => setHoveredIdx(i)}
+                          onMouseLeave={() => setHoveredIdx(null)}
+                        />
+                        {isHovered && (
+                          <g transform={`translate(${Math.min(width - 125, Math.max(padX, x - 42))}, ${Math.max(4, y - 38)})`}>
+                            <rect width="108" height="28" rx="8" fill="#1E4D3B" />
+                            <text x="54" y="12" textAnchor="middle" fontSize="9" fill="#D1FAE5" fontWeight="600">
+                              {p.label}
+                            </text>
+                            <text x="54" y="23" textAnchor="middle" fontSize="10" fill="#FFFFFF" fontWeight="700">
+                              {p.calories} kcal
+                            </text>
+                          </g>
+                        )}
+                      </g>
+                    );
+                  })}
+                </>
+              )}
+
+              {/* X-Axis Labels */}
+              {[0, 9, 19, 29].map((idx) => {
+                const pt = trends[idx];
+                const x = padX + (idx / (trends.length - 1)) * plotW;
+                return (
+                  <text key={idx} x={x} y={height - 8} textAnchor="middle" fontSize="10" fill="#78716C">
+                    {pt.label}
+                  </text>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
+
+        {/* Free Plan Lock Overlay */}
+        {!isPremium && (
+          <div className="absolute inset-0 flex items-center justify-center p-4 bg-white/40 backdrop-blur-[2px] rounded-2xl">
+            <div className="bg-white border border-amber-200 shadow-xl rounded-2xl p-5 max-w-sm text-center space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-amber-100 flex items-center justify-center mx-auto">
+                <Lock size={20} className="text-[#E07A5F]" />
+              </div>
+              <div>
+                <p className="font-bold text-stone-800 text-sm">30-Day Health Analytics</p>
+                <p className="text-xs text-stone-500 mt-1">
+                  Track long-term weight shifts and daily caloric consistency for {pet.name}.
+                </p>
+              </div>
+              <button
+                onClick={onOpenPremium}
+                className="w-full bg-gradient-to-r from-[#E07A5F] to-amber-500 hover:opacity-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5"
+              >
+                <Crown size={14} /> Unlock 30-Day Health Trends with PetPal Premium
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 };
 
@@ -1062,18 +1758,18 @@ const HomeTab = ({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#E07A5F]">
                   {user ? `Welcome back, ${user.name}` : "Welcome to PetPal"}
                 </p>
                 {isPremium ? (
-                  <Badge variant="amber">👑 PetPal Premium</Badge>
+                  <Badge variant="green">👑 PetPal Premium</Badge>
                 ) : (
                   <Badge variant="gray">Free Plan</Badge>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-xl font-black text-stone-800">{pet.name}</h2>
-                <Badge variant="teal">{pet.species}</Badge>
+                <Badge variant="sage">{pet.species}</Badge>
                 <Badge variant="green">Active Profile</Badge>
               </div>
               <p className="text-sm text-stone-500 mt-1">
@@ -1088,14 +1784,14 @@ const HomeTab = ({
                 onClick={onOpenSignIn}
                 className="flex items-center gap-2 bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shadow-sm"
               >
-                <LogIn size={14} className="text-amber-600" />
+                <LogIn size={14} className="text-[#E07A5F]" />
                 Sign In to Sync
               </button>
             )}
             {!isPremium && (
               <button
                 onClick={onOpenPremium}
-                className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-[#E07A5F] hover:opacity-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-md shadow-amber-200"
+                className="flex items-center gap-2 bg-gradient-to-r from-[#E07A5F] to-amber-500 hover:opacity-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-md shadow-amber-200"
               >
                 <Crown size={14} />
                 Upgrade to Premium
@@ -1113,7 +1809,7 @@ const HomeTab = ({
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Calories Eaten Today</span>
               <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center">
-                <TrendingUp size={15} className="text-amber-600" />
+                <TrendingUp size={15} className="text-[#E07A5F]" />
               </div>
             </div>
             <div className="flex items-baseline gap-1.5">
@@ -1124,7 +1820,7 @@ const HomeTab = ({
           <div className="mt-3">
             <div className="h-2 bg-stone-100 rounded-full overflow-hidden">
               <div
-                className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                className="h-full bg-[#E07A5F] rounded-full transition-all duration-500"
                 style={{ width: `${caloriePercent}%` }}
               />
             </div>
@@ -1137,8 +1833,8 @@ const HomeTab = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Next Scheduled Meal</span>
-              <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center">
-                <CalendarClock size={15} className="text-blue-600" />
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center">
+                <CalendarClock size={15} className="text-[#1E4D3B]" />
               </div>
             </div>
             {nextMeal ? (
@@ -1157,7 +1853,7 @@ const HomeTab = ({
           </div>
           <button
             onClick={() => onGoToTab("sched")}
-            className="mt-3 text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 self-start"
+            className="mt-3 text-xs font-bold text-[#1E4D3B] hover:text-[#4A7C59] flex items-center gap-1 self-start"
           >
             Manage Schedule <ArrowRight size={12} />
           </button>
@@ -1175,11 +1871,11 @@ const HomeTab = ({
             {nextVaccine ? (
               <>
                 <p className="text-lg font-black text-stone-800 truncate">{nextVaccine.name}</p>
-                <p className="text-xs font-semibold text-amber-600 mt-0.5">{nextVaccine.due}</p>
+                <p className="text-xs font-semibold text-[#E07A5F] mt-0.5">{nextVaccine.due}</p>
               </>
             ) : (
               <>
-                <p className="text-lg font-black text-emerald-700">All Up to Date</p>
+                <p className="text-lg font-black text-[#1E4D3B]">All Up to Date</p>
                 <p className="text-xs text-stone-400 mt-0.5">No pending boosters</p>
               </>
             )}
@@ -1199,7 +1895,7 @@ const HomeTab = ({
               <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Connected Feeder</span>
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${connectedDevice ? "bg-emerald-100" : "bg-amber-100"}`}>
                 {connectedDevice ? (
-                  <Wifi size={15} className="text-emerald-600" />
+                  <Wifi size={15} className="text-[#1E4D3B]" />
                 ) : (
                   <WifiOff size={15} className="text-amber-600" />
                 )}
@@ -1207,10 +1903,10 @@ const HomeTab = ({
             </div>
             {connectedDevice ? (
               <>
-                <p className="text-base font-black text-emerald-700 leading-snug">
+                <p className="text-base font-black text-[#1E4D3B] leading-snug">
                   Connected ({connectedDevice.shortName})
                 </p>
-                <p className="text-xs text-emerald-600 font-medium flex items-center gap-1.5 mt-1">
+                <p className="text-xs text-[#4A7C59] font-medium flex items-center gap-1.5 mt-1">
                   <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
                   Ready for remote control
                 </p>
@@ -1230,8 +1926,8 @@ const HomeTab = ({
             onClick={() => onGoToTab("devices")}
             className={`mt-3 text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 self-start transition-colors ${
               connectedDevice
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                : "bg-amber-500 hover:bg-amber-600 text-white"
+                ? "bg-[#1E4D3B] hover:bg-[#4A7C59] text-white"
+                : "bg-[#E07A5F] hover:opacity-95 text-white"
             }`}
           >
             {connectedDevice ? "Open Smart Devices" : "Pair Smart Feeder"}
@@ -1242,42 +1938,40 @@ const HomeTab = ({
 
       {/* ── Dr. Paws Daily Health Tip + Recent Care & Feeding Activity Log ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Dr. Paws Daily Health Tip */}
         <div className="lg:col-span-5 space-y-5">
-          <Card className="p-6 bg-gradient-to-br from-blue-50 via-indigo-50/70 to-white border-blue-100">
+          <Card className="p-6 bg-gradient-to-br from-emerald-50/70 via-[#FAF8F5] to-white border-emerald-100">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
-                <div className="w-9 h-9 bg-blue-100 rounded-xl flex items-center justify-center">
-                  <Lightbulb size={18} className="text-blue-600" />
+                <div className="w-9 h-9 bg-[#1E4D3B]/10 rounded-xl flex items-center justify-center">
+                  <Lightbulb size={18} className="text-[#1E4D3B]" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">Dr. Paws Daily Health Tip</p>
-                  <p className="text-[11px] text-blue-500">Personalized for {pet.name}</p>
+                  <p className="text-xs font-bold text-[#1E4D3B] uppercase tracking-wider">Dr. Paws Daily Health Tip</p>
+                  <p className="text-[11px] text-[#4A7C59]">Powered by Gemini AI · {pet.name}</p>
                 </div>
               </div>
-              <Sparkles size={16} className="text-blue-400" />
+              <Sparkles size={16} className="text-[#E07A5F]" />
             </div>
 
             <p className="text-sm text-stone-700 leading-relaxed mb-4">
               {dailyTip}
             </p>
 
-            <div className="flex items-center justify-between pt-3 border-t border-blue-100">
-              <span className="text-[11px] font-semibold text-blue-600">24/7 AI Vet Assistant</span>
+            <div className="flex items-center justify-between pt-3 border-t border-emerald-100">
+              <span className="text-[11px] font-semibold text-[#4A7C59]">24/7 AI Vet Assistant</span>
               <button
                 onClick={() => onGoToTab("ai")}
-                className="text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5 shadow-sm"
+                className="text-xs font-bold bg-[#1E4D3B] hover:bg-[#4A7C59] text-white px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5 shadow-sm"
               >
                 <Bot size={14} /> Ask Dr. Paws AI
               </button>
             </div>
           </Card>
 
-          {/* Software-First Platform Highlight Card */}
           <Card className="p-5 border-stone-200 bg-stone-50/70">
             <div className="flex items-start gap-3.5">
               <div className="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center shrink-0">
-                <Wifi size={18} className="text-amber-600" />
+                <Wifi size={18} className="text-[#E07A5F]" />
               </div>
               <div>
                 <p className="text-sm font-bold text-stone-800">Universal 3rd-Party Hardware Sync</p>
@@ -1289,11 +1983,10 @@ const HomeTab = ({
           </Card>
         </div>
 
-        {/* Right: Recent Care & Feeding Activity Log */}
         <div className="lg:col-span-7">
           <Card className="p-6 h-full">
             <div className="flex items-center justify-between mb-4">
-              <SectionTitle icon={Activity} iconClass="text-blue-500">
+              <SectionTitle icon={Activity} iconClass="text-[#1E4D3B]">
                 Recent Care &amp; Feeding Activity Log
               </SectionTitle>
               <span className="text-xs text-stone-400 -mt-4">{pet.name}'s timeline</span>
@@ -1313,9 +2006,9 @@ const HomeTab = ({
                     {a.type === "water" ? (
                       <Droplets size={15} className="text-teal-600" />
                     ) : a.type === "eat" ? (
-                      <Utensils size={15} className="text-emerald-600" />
+                      <Utensils size={15} className="text-[#1E4D3B]" />
                     ) : a.type === "remote" ? (
-                      <Zap size={15} className="text-amber-500" />
+                      <Zap size={15} className="text-[#E07A5F]" />
                     ) : (
                       <CalendarClock size={15} className="text-blue-500" />
                     )}
@@ -1427,7 +2120,7 @@ const SmartDevicesTab = ({
       <Card className="p-10 max-w-xl mx-auto text-center space-y-5 border-amber-200 bg-gradient-to-b from-white to-amber-50/40 animate-slide-down">
         <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
           <span className="absolute inset-0 rounded-full bg-amber-200 animate-ping opacity-40" />
-          <div className="w-16 h-16 bg-amber-500 rounded-2xl flex items-center justify-center shadow-lg shadow-amber-200 relative">
+          <div className="w-16 h-16 bg-[#E07A5F] rounded-2xl flex items-center justify-center shadow-lg shadow-amber-200 relative">
             <Wifi size={28} className="text-white animate-pulse" />
           </div>
         </div>
@@ -1445,7 +2138,7 @@ const SmartDevicesTab = ({
     );
   }
 
-  // ── 2. Unconnected Setup Screen (For Presentation Demo) ──
+  // ── 2. Unconnected Setup Screen ──
   if (!connectedDevice) {
     return (
       <div className="max-w-3xl mx-auto space-y-6">
@@ -1453,7 +2146,7 @@ const SmartDevicesTab = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-stone-100">
             <div className="flex items-center gap-4">
               <div className="w-14 h-14 bg-gradient-to-br from-amber-100 to-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center shrink-0">
-                <Radio size={26} className="text-amber-600" />
+                <Radio size={26} className="text-[#E07A5F]" />
               </div>
               <div>
                 <h2 className="text-xl font-black text-stone-800">Connect Your Smart Feeder</h2>
@@ -1467,7 +2160,7 @@ const SmartDevicesTab = ({
               disabled={scanning}
               className="flex items-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold px-4 py-2.5 rounded-xl transition-colors self-start sm:self-auto"
             >
-              <RefreshCw size={14} className={scanning ? "animate-spin text-amber-600" : ""} />
+              <RefreshCw size={14} className={scanning ? "animate-spin text-[#E07A5F]" : ""} />
               {scanning ? "Scanning Wi-Fi..." : "Scan Again"}
             </button>
           </div>
@@ -1486,7 +2179,7 @@ const SmartDevicesTab = ({
 
             {scanning ? (
               <div className="py-12 text-center space-y-3">
-                <Loader2 size={28} className="animate-spin text-amber-500 mx-auto" />
+                <Loader2 size={28} className="animate-spin text-[#E07A5F] mx-auto" />
                 <p className="text-sm font-semibold text-stone-600">Scanning local 2.4GHz Wi-Fi &amp; smart home bridges...</p>
               </div>
             ) : (
@@ -1494,11 +2187,11 @@ const SmartDevicesTab = ({
                 {COMPATIBLE_DEVICES.map((device) => (
                   <div
                     key={device.id}
-                    className="p-4 rounded-2xl border border-stone-200 bg-white hover:border-amber-300 hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#E07A5F] hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div className="flex items-start gap-3.5">
                       <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0 mt-0.5">
-                        <Wifi size={18} className="text-amber-600" />
+                        <Wifi size={18} className="text-[#E07A5F]" />
                       </div>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1521,7 +2214,7 @@ const SmartDevicesTab = ({
 
                     <button
                       onClick={() => handleStartPair(device)}
-                      className="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-amber-200 transition-all active:scale-95 whitespace-nowrap self-end sm:self-center"
+                      className="bg-[#E07A5F] hover:opacity-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-amber-200 transition-all active:scale-95 whitespace-nowrap self-end sm:self-center"
                     >
                       Connect Device
                     </button>
@@ -1549,12 +2242,11 @@ const SmartDevicesTab = ({
 
   return (
     <div className="space-y-6">
-      {/* Connected Device Bar with Disconnect / Switch Device button */}
       <Card className="p-4 sm:p-5 border-emerald-200 bg-gradient-to-r from-emerald-50/50 via-white to-white">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 bg-emerald-100 rounded-xl flex items-center justify-center shrink-0">
-              <Wifi size={20} className="text-emerald-600" />
+              <Wifi size={20} className="text-[#1E4D3B]" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1580,7 +2272,7 @@ const SmartDevicesTab = ({
               }}
               className="text-xs font-semibold px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 transition-colors flex items-center gap-1.5"
             >
-              {isPremium ? <Crown size={13} className="text-amber-600" /> : <Lock size={13} className="text-amber-600" />}
+              {isPremium ? <Crown size={13} className="text-[#E07A5F]" /> : <Lock size={13} className="text-amber-600" />}
               Sync 2nd Feeder
             </button>
             <button
@@ -1595,15 +2287,13 @@ const SmartDevicesTab = ({
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* ── LEFT column (Tank Sensors & Remote Dispense Controls) ── */}
         <div className="lg:col-span-6 space-y-6">
-          {/* Device Status & Tank Sensors */}
           <Card className="p-6">
-            <SectionTitle icon={Wifi} iconClass="text-blue-500">Smart Bowl Status &amp; Tank Sensors</SectionTitle>
+            <SectionTitle icon={Wifi} iconClass="text-[#1E4D3B]">Smart Bowl Status &amp; Tank Sensors</SectionTitle>
             <div className="flex items-center justify-between mb-5">
               <div>
                 <p className="font-semibold text-stone-800">{connectedDevice.shortName} · {pet.name}'s Feeder</p>
-                <p className="text-sm text-emerald-600 font-medium flex items-center gap-1.5 mt-0.5">
+                <p className="text-sm text-[#4A7C59] font-medium flex items-center gap-1.5 mt-0.5">
                   <span className="w-2 h-2 bg-emerald-500 rounded-full inline-block animate-pulse" />
                   Connected via Wi-Fi · Signal Strong ({connectedDevice.signal})
                 </p>
@@ -1617,7 +2307,7 @@ const SmartDevicesTab = ({
                 <div className="flex justify-between items-center mb-1.5">
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-stone-700 font-semibold flex items-center gap-1.5">
-                      <Package size={15} className="text-amber-600" /> Food Tank Level
+                      <Package size={15} className="text-[#E07A5F]" /> Food Tank Level
                     </span>
                     <span className={`text-xs font-bold ${foodLevel === 0 ? "text-red-600" : foodLevel <= 25 ? "text-amber-600" : "text-stone-800"}`}>
                       ({foodLevel}%)
@@ -1696,13 +2386,11 @@ const SmartDevicesTab = ({
             </div>
           </Card>
 
-          {/* Dual Controls: Remote Food & Water Dispense Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Food Control */}
             <Card className="p-5 flex flex-col justify-between border-amber-100 bg-gradient-to-b from-white to-amber-50/20">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2 text-amber-600">
+                  <div className="flex items-center gap-2 text-[#E07A5F]">
                     <Utensils size={16} />
                     <h3 className="font-bold text-stone-800 text-sm">Remote Food Dispenser</h3>
                   </div>
@@ -1719,7 +2407,7 @@ const SmartDevicesTab = ({
                       onClick={() => setFoodPortion(p)}
                       className={`py-2 rounded-xl text-xs font-semibold transition-all ${
                         foodPortion === p
-                          ? "bg-amber-500 text-white shadow-md shadow-amber-200"
+                          ? "bg-[#E07A5F] text-white shadow-md shadow-amber-200"
                           : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                       }`}
                     >
@@ -1739,7 +2427,7 @@ const SmartDevicesTab = ({
                     ? "bg-amber-300 text-white cursor-not-allowed"
                     : foodLevel === 0
                     ? "bg-stone-300 text-stone-500 hover:bg-stone-400 active:scale-95"
-                    : "bg-amber-500 hover:bg-amber-600 text-white shadow-lg shadow-amber-200 active:scale-95"
+                    : "bg-[#E07A5F] hover:opacity-95 text-white shadow-lg shadow-amber-200 active:scale-95"
                 }`}
               >
                 {dispensingFood ? (
@@ -1752,7 +2440,6 @@ const SmartDevicesTab = ({
               </button>
             </Card>
 
-            {/* Water Control */}
             <Card className="p-5 flex flex-col justify-between border-teal-100 bg-gradient-to-b from-white to-teal-50/20">
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -1806,9 +2493,7 @@ const SmartDevicesTab = ({
           </div>
         </div>
 
-        {/* ── RIGHT column (Pet Summary, Bowl Sensor & Activity Log) ── */}
         <div className="lg:col-span-6 space-y-6">
-          {/* Pet Quick Stats & Live Today Metrics */}
           <Card className="p-6">
             <div className="flex items-center gap-4 mb-5">
               <div className="w-16 h-16 bg-gradient-to-br from-amber-100 to-amber-50 rounded-2xl flex items-center justify-center text-4xl shadow-sm">
@@ -1817,16 +2502,16 @@ const SmartDevicesTab = ({
               <div className="flex-1">
                 <div className="flex items-center gap-2">
                   <p className="text-lg font-bold text-stone-800">{pet.name}</p>
-                  <Badge variant="teal">{pet.species}</Badge>
+                  <Badge variant="sage">{pet.species}</Badge>
                 </div>
                 <p className="text-sm text-stone-500">{pet.breed} · {pet.age}</p>
               </div>
-              <TrendingUp size={18} className="text-emerald-500" />
+              <TrendingUp size={18} className="text-[#4A7C59]" />
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-3 text-center">
-                <p className="text-lg font-bold text-amber-700">{fedToday || 0}g</p>
+                <p className="text-lg font-bold text-[#E07A5F]">{fedToday || 0}g</p>
                 <p className="text-xs text-stone-600 font-semibold mt-0.5">Fed Today</p>
                 <p className="text-[10px] text-stone-400">dispensed</p>
               </div>
@@ -1851,10 +2536,9 @@ const SmartDevicesTab = ({
             </div>
           </Card>
 
-          {/* Smart Bowl Load-Cell Sensor & Live Calorie Tracking */}
           <Card className="p-6 border-stone-200">
             <div className="flex items-center justify-between mb-4">
-              <SectionTitle icon={Scale} iconClass="text-emerald-600">Smart Bowl Load-Cell Sensor</SectionTitle>
+              <SectionTitle icon={Scale} iconClass="text-[#1E4D3B]">Smart Bowl Load-Cell Sensor</SectionTitle>
               <Badge variant="green">Live ±1g Telemetry</Badge>
             </div>
 
@@ -1887,7 +2571,7 @@ const SmartDevicesTab = ({
                   </div>
                   <div className="h-2.5 bg-stone-200 rounded-full overflow-hidden mt-2">
                     <div
-                      className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                      className="h-full bg-[#4A7C59] rounded-full transition-all duration-500"
                       style={{ width: `${caloriePercent}%` }}
                     />
                   </div>
@@ -1898,11 +2582,10 @@ const SmartDevicesTab = ({
               </div>
             </div>
 
-            {/* Interactive Pet Eating Simulator */}
             <div className="bg-amber-50/40 border border-amber-200/70 rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-bold text-stone-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <Utensils size={13} className="text-amber-600" />
+                  <Utensils size={13} className="text-[#E07A5F]" />
                   <span>Simulate Pet Eating</span>
                   <span className="text-[10px] font-normal lowercase text-stone-500">(load-cell demo)</span>
                 </p>
@@ -1921,7 +2604,7 @@ const SmartDevicesTab = ({
                   disabled={!bowlFood || bowlFood <= 0}
                   className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                     bowlFood > 0
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-200 active:scale-95"
+                      ? "bg-[#1E4D3B] hover:bg-[#4A7C59] text-white shadow-md active:scale-95"
                       : "bg-stone-200 text-stone-400 cursor-not-allowed"
                   }`}
                 >
@@ -1934,7 +2617,7 @@ const SmartDevicesTab = ({
                   disabled={!bowlFood || bowlFood <= 0}
                   className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                     bowlFood > 0
-                      ? "bg-amber-500 hover:bg-amber-600 text-white shadow-md shadow-amber-200 active:scale-95"
+                      ? "bg-[#E07A5F] hover:opacity-95 text-white shadow-md shadow-amber-200 active:scale-95"
                       : "bg-stone-200 text-stone-400 cursor-not-allowed"
                   }`}
                 >
@@ -1951,9 +2634,8 @@ const SmartDevicesTab = ({
             </div>
           </Card>
 
-          {/* Device Activity Log */}
           <Card className="p-6">
-            <SectionTitle icon={Activity} iconClass="text-blue-500">Device Activity Log</SectionTitle>
+            <SectionTitle icon={Activity} iconClass="text-[#1E4D3B]">Device Activity Log</SectionTitle>
             <div className="divide-y divide-stone-50">
               {activity.slice(0, 6).map((a) => (
                 <div key={a.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
@@ -1969,9 +2651,9 @@ const SmartDevicesTab = ({
                     {a.type === "water" ? (
                       <Droplets size={15} className="text-teal-600" />
                     ) : a.type === "eat" ? (
-                      <Utensils size={15} className="text-emerald-600" />
+                      <Utensils size={15} className="text-[#1E4D3B]" />
                     ) : a.type === "remote" ? (
-                      <Zap size={15} className="text-amber-500" />
+                      <Zap size={15} className="text-[#E07A5F]" />
                     ) : (
                       <CalendarClock size={15} className="text-blue-500" />
                     )}
@@ -2024,7 +2706,7 @@ const ScheduleTab = ({ pet, schedules, connectedDevice, onToggle, onDelete, onAd
         </div>
         <button
           onClick={() => setShowForm((v) => !v)}
-          className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors self-start sm:self-auto shadow-md shadow-amber-200"
+          className="flex items-center gap-2 bg-[#E07A5F] hover:opacity-95 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors self-start sm:self-auto shadow-md shadow-amber-200"
         >
           <Plus size={15} /> Add New Schedule
         </button>
@@ -2066,7 +2748,7 @@ const ScheduleTab = ({ pet, schedules, connectedDevice, onToggle, onDelete, onAd
             <div className="flex gap-2">
               <button
                 onClick={handleAdd}
-                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+                className="flex-1 bg-[#E07A5F] hover:opacity-95 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
               >
                 Save
               </button>
@@ -2087,7 +2769,7 @@ const ScheduleTab = ({ pet, schedules, connectedDevice, onToggle, onDelete, onAd
             <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
               s.active ? "bg-amber-50" : "bg-stone-100"
             }`}>
-              <Clock size={18} className={s.active ? "text-amber-500" : "text-stone-400"} />
+              <Clock size={18} className={s.active ? "text-[#E07A5F]" : "text-stone-400"} />
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-stone-800">{s.label}</p>
@@ -2108,18 +2790,18 @@ const ScheduleTab = ({ pet, schedules, connectedDevice, onToggle, onDelete, onAd
         ))}
       </div>
 
-      <Card className="p-5 bg-blue-50 border-blue-100">
+      <Card className="p-5 bg-emerald-50/70 border-emerald-200">
         <div className="flex items-start gap-4">
-          <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center shrink-0">
-            <ShieldCheck size={18} className="text-blue-600" />
+          <div className="w-10 h-10 bg-[#1E4D3B]/10 rounded-xl flex items-center justify-center shrink-0">
+            <ShieldCheck size={18} className="text-[#1E4D3B]" />
           </div>
           <div>
-            <p className="font-bold text-blue-800">
+            <p className="font-bold text-[#1E4D3B]">
               {connectedDevice
                 ? `Synced to ${connectedDevice.name}`
                 : "Cloud-to-Feeder Schedule Cache Ready"}
             </p>
-            <p className="text-sm text-blue-600 mt-0.5 leading-relaxed">
+            <p className="text-sm text-[#4A7C59] mt-0.5 leading-relaxed">
               Schedules created in PetPal automatically push to any paired 3rd-party Wi-Fi smart feeder's onboard timer so meals dispense on time even if Wi-Fi drops.
             </p>
           </div>
@@ -2129,7 +2811,7 @@ const ScheduleTab = ({ pet, schedules, connectedDevice, onToggle, onDelete, onAd
   );
 };
 
-// ─── Tab: HEALTH ──────────────────────────────────────────────────────────────
+// ─── Tab: HEALTH (Vaccines, Records, 30-Day Trends & Vet Summary Export) ─────
 const HealthTab = ({
   pet,
   vaccines,
@@ -2141,12 +2823,16 @@ const HealthTab = ({
   onRescheduleVaccine,
   onAddRecord,
   onUpdateWeight,
+  onNotifySuccess,
 }) => {
   const [showRecordForm, setShowRecordForm] = useState(false);
   const [showWeightModal, setShowWeightModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [newWeight, setNewWeight] = useState(pet.weight);
   const [recForm, setRecForm] = useState({ type: "Vet Visit", note: "" });
   const [selectedVaccineForReschedule, setSelectedVaccineForReschedule] = useState(null);
+
+  const trends = build30DayTrends(pet, caloriesConsumed);
 
   const handleAddRec = () => {
     if (!recForm.note.trim()) return;
@@ -2158,7 +2844,13 @@ const HealthTab = ({
     setShowRecordForm(false);
   };
 
-  const caloriePercent = Math.min(100, Math.round(((caloriesConsumed || 0) / (pet.kcal || 850)) * 100));
+  const handleExportClick = () => {
+    if (!isPremium) {
+      onOpenPremium("👑 One-Click Vet Summary Export is a PetPal Premium feature!");
+      return;
+    }
+    setShowExportModal(true);
+  };
 
   return (
     <div className="space-y-6">
@@ -2174,9 +2866,20 @@ const HealthTab = ({
         />
       )}
 
-      {/* Pet Profile banner */}
+      {showExportModal && (
+        <VetSummaryExportModal
+          pet={pet}
+          vaccines={vaccines}
+          records={records}
+          trends={trends}
+          onCopySuccess={onNotifySuccess}
+          onDismiss={() => setShowExportModal(false)}
+        />
+      )}
+
+      {/* Pet Profile & Export Vet Summary Header */}
       <Card className="p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-5">
           <div className="w-20 h-20 bg-gradient-to-br from-amber-100 to-amber-50 rounded-2xl flex items-center justify-center text-5xl shadow-sm shrink-0">
             {pet.emoji}
           </div>
@@ -2184,11 +2887,11 @@ const HealthTab = ({
             <div className="flex flex-wrap items-center gap-3 mb-1">
               <h2 className="text-xl font-bold text-stone-800">{pet.name}</h2>
               <Badge variant="green">Healthy &amp; Active</Badge>
-              <Badge variant="teal">{pet.species}</Badge>
+              <Badge variant="sage">{pet.species}</Badge>
             </div>
             <p className="text-stone-500">{pet.breed} · {pet.age}</p>
           </div>
-          <div className="grid grid-cols-3 gap-3 sm:w-auto w-full">
+          <div className="grid grid-cols-3 gap-3 lg:w-auto w-full">
             {[
               { label: "Weight", value: `${pet.weight} kg`, icon: Weight },
               { label: "Age",    value: pet.age,            icon: Clock  },
@@ -2201,12 +2904,24 @@ const HealthTab = ({
               </div>
             ))}
           </div>
-          <button
-            onClick={() => { setNewWeight(pet.weight); setShowWeightModal(true); }}
-            className="text-sm bg-amber-500 hover:bg-amber-600 text-white font-semibold px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto shadow-md shadow-amber-200"
-          >
-            Log Weight
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+            <button
+              onClick={() => { setNewWeight(pet.weight); setShowWeightModal(true); }}
+              className="text-sm bg-[#E07A5F] hover:opacity-95 text-white font-semibold px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap shadow-md shadow-amber-200"
+            >
+              Log Weight
+            </button>
+            <button
+              onClick={handleExportClick}
+              className="text-sm bg-[#1E4D3B] hover:bg-[#4A7C59] text-white font-semibold px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap shadow-md flex items-center gap-1.5"
+            >
+              {!isPremium ? <Lock size={14} /> : <FileText size={14} />}
+              <span>Export Vet Summary</span>
+              {!isPremium && (
+                <span className="bg-amber-400 text-stone-900 text-[9px] font-bold px-1.5 py-0.5 rounded-full">PRO</span>
+              )}
+            </button>
+          </div>
         </div>
       </Card>
 
@@ -2227,7 +2942,7 @@ const HealthTab = ({
             <div className="flex gap-3">
               <button
                 onClick={() => { onUpdateWeight(newWeight); setShowWeightModal(false); }}
-                className="flex-1 bg-amber-500 text-white font-semibold py-3 rounded-xl hover:bg-amber-600 transition-colors"
+                className="flex-1 bg-[#E07A5F] text-white font-semibold py-3 rounded-xl hover:opacity-95 transition-colors"
               >
                 Save
               </button>
@@ -2242,11 +2957,18 @@ const HealthTab = ({
         </div>
       )}
 
-      {/* Two-column section */}
+      {/* 30-Day Weight & Calorie Trend Charts (Premium Feature) */}
+      <ThirtyDayTrendsSection
+        pet={pet}
+        caloriesConsumed={caloriesConsumed}
+        isPremium={isPremium}
+        onOpenPremium={() => onOpenPremium()}
+      />
+
+      {/* Two-column section: Vaccines & Medical Vault */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Vaccines */}
         <Card className="p-6">
-          <SectionTitle icon={Syringe} iconClass="text-blue-500">Vaccination Reminders &amp; Management</SectionTitle>
+          <SectionTitle icon={Syringe} iconClass="text-[#1E4D3B]">Vaccination Reminders &amp; Management</SectionTitle>
           <div className="space-y-3">
             {vaccines.map((v) => (
               <div key={v.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-stone-50/70 border border-stone-100">
@@ -2255,13 +2977,13 @@ const HealthTab = ({
                     v.done ? "bg-emerald-100" : "bg-amber-100"
                   }`}>
                     {v.done
-                      ? <CheckCircle2 size={16} className="text-emerald-600" />
-                      : <Syringe size={16} className="text-amber-600" />}
+                      ? <CheckCircle2 size={16} className="text-[#1E4D3B]" />
+                      : <Syringe size={16} className="text-[#E07A5F]" />}
                   </div>
                   <div>
                     <p className="text-sm font-bold text-stone-800">{v.name}</p>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <span className={`text-xs font-semibold ${v.done ? "text-emerald-600" : "text-amber-600"}`}>
+                      <span className={`text-xs font-semibold ${v.done ? "text-[#1E4D3B]" : "text-[#E07A5F]"}`}>
                         {v.due}
                       </span>
                       {v.lastDone && (
@@ -2275,7 +2997,7 @@ const HealthTab = ({
                   {!v.done ? (
                     <button
                       onClick={() => onMarkVaccineDone(v.id)}
-                      className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                      className="text-xs bg-[#1E4D3B] hover:bg-[#4A7C59] text-white font-semibold px-3 py-1.5 rounded-lg transition-colors shadow-sm"
                     >
                       Mark as Done
                     </button>
@@ -2297,7 +3019,6 @@ const HealthTab = ({
           </div>
         </Card>
 
-        {/* Health Records */}
         <Card className="p-6">
           <div className="flex items-center justify-between mb-4">
             <SectionTitle icon={FileText} iconClass="text-purple-500">Medical &amp; Health Records Vault</SectionTitle>
@@ -2361,95 +3082,218 @@ const HealthTab = ({
           </div>
         </Card>
       </div>
-
-      {/* Advanced Health & Calorie Tracking (Freemium Feature Card) */}
-      <Card className="p-6 border-amber-100 bg-gradient-to-r from-white to-amber-50/30">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${isPremium ? "bg-emerald-100" : "bg-amber-100"}`}>
-              {isPremium ? <TrendingUp size={20} className="text-emerald-600" /> : <Lock size={20} className="text-amber-600" />}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-stone-800 text-base">Advanced Health &amp; Calorie Tracking</h3>
-                {isPremium ? <Badge variant="green">👑 Unlocked</Badge> : <Badge variant="amber">Premium</Badge>}
-              </div>
-              {isPremium ? (
-                <p className="text-sm text-stone-600 mt-1">
-                  {pet.name} is at <strong>{caloriePercent}%</strong> of daily caloric target ({caloriesConsumed || 0} / {pet.kcal} kcal) with steady hydration and a <strong>96/100</strong> metabolic wellness score this week.
-                </p>
-              ) : (
-                <p className="text-sm text-stone-500 mt-1">
-                  Unlock 7-day calorie trends, metabolic wellness scoring, and early appetite anomaly analytics with PetPal Premium.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {!isPremium && (
-            <button
-              onClick={onOpenPremium}
-              className="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shadow-md shadow-amber-200 whitespace-nowrap self-start sm:self-center flex items-center gap-1.5"
-            >
-              <Crown size={14} /> Upgrade to Premium
-            </button>
-          )}
-        </div>
-      </Card>
     </div>
   );
 };
 
-// ─── Tab: AI VET (Dr. Paws AI) ────────────────────────────────────────────────
-const AiVetTab = ({ pet, vaccines, caloriesConsumed, isPremium, onOpenPremium }) => {
+// ─── Tab: AI VET (Real Google Gemini API + Daily Limit Guard) ────────────────
+const AiVetTab = ({
+  pet,
+  data,
+  connectedDevice,
+  isPremium,
+  dailyQuestionsUsed,
+  onConsumeQuestion,
+  onOpenPremium,
+  onToast,
+}) => {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY || "";
+  const hasApiKey = Boolean(apiKey.trim()) && apiKey.trim() !== "your_api_key_here";
+  const [apiError, setApiError] = useState("");
+
   const [messages, setMessages] = useState([
     {
-      id: 1, role: "ai",
-      text: `Hi! I'm **Dr. Paws AI** 🐾 — your 24/7 AI-powered pet health assistant. I'm synced to **${pet.name}**'s feeding logs, vaccination dates, and dietary profile (${pet.weight} kg, ${pet.kcal} kcal/day target). How can I assist you today?`,
+      id: "welcome",
+      role: "ai",
+      isSystemIntro: true,
+      text: isPremium
+        ? `Hi! I'm **Dr. Paws AI** 🐾 powered by **Google Gemini**. I'm synced with **${pet.name}**'s live telemetry (${pet.weight} kg, ${data.caloriesConsumed || 0}/${pet.kcal} kcal today, tank & vaccine data). How can I help today?`
+        : `Hi! I'm **Dr. Paws AI** 🐾 powered by **Google Gemini**. On the Free Plan, I provide general veterinary & pet care guidance (up to ${FREE_DAILY_AI_LIMIT} questions/day). How can I help with your pet today?`,
     },
   ]);
   const [input, setInput] = useState("");
+  const [selectedImage, setSelectedImage] = useState(null);
   const [typing, setTyping] = useState(false);
-  const [diagnosticResult, setDiagnosticResult] = useState(null);
   const endRef = useRef(null);
+  const imageInputRef = useRef(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, typing]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, typing]);
+
+  const remainingFree = Math.max(0, FREE_DAILY_AI_LIMIT - dailyQuestionsUsed);
+  const isFreeLimitReached = !isPremium && remainingFree <= 0;
 
   const chips = [
     `${pet.name} ate less today, should I worry?`,
-    `Recommended daily portion for ${pet.name}'s weight?`,
-    `When is ${pet.name}'s next vaccine?`,
+    `Recommended daily portion for ${pet.weight} kg ${pet.species.toLowerCase()}?`,
+    `What vaccine schedule should a ${pet.age} ${pet.breed} follow?`,
   ];
 
-  const generateResponse = (msg) => {
-    const nextVaccine = vaccines.find((v) => !v.done) || vaccines[0];
-
-    if (msg.includes("ate less today")) {
-      return `Based on ${pet.name}'s feeding data today, ${pet.name} has consumed **${caloriesConsumed || 420} kcal** of their **${pet.kcal} kcal** goal. An isolated light day is common due to room temperature, nap cycles, or minor pickiness. As long as bowl activity stays active and they remain energetic, monitor for the next 24 hours. If they skip 2 consecutive meals, our Emergency Alert system will notify you! 🐾`;
+  const handlePhotoClick = () => {
+    if (!isPremium) {
+      onOpenPremium("Photo Symptom & Food Label Scanner is a PetPal Premium feature");
+      return;
     }
-    if (msg.includes("Recommended daily portion")) {
-      const dailyGrams = Math.round(pet.kcal / 3.5);
-      return `For ${pet.name} at **${pet.weight} kg** (${pet.breed}), our nutritional model recommends **${pet.kcal} kcal/day**. With a standard premium kibble (~3,500 kcal/kg or 3.5 kcal/g), that translates to approximately **${dailyGrams}g per day**, divided into 2-3 balanced meals via your Smart Feeder schedule. ✅`;
-    }
-    if (msg.includes("next vaccine")) {
-      return `${pet.name}'s next upcoming immunization is **${nextVaccine.name}** (${nextVaccine.due}). You can reschedule this anytime in the Health tab, and PetPal will remind you 3 days prior! 💉`;
-    }
-    return `I've analyzed your question regarding "${msg}" against ${pet.name}'s active profile (${pet.weight} kg, ${pet.breed}, daily target ${pet.kcal} kcal). All health metrics and feeder records are in optimal ranges. Let me know if you would like me to adjust portion sizes or log a new symptom! 🐾`;
+    imageInputRef.current?.click();
   };
 
-  const sendMsg = (text) => {
-    const msg = text || input.trim();
-    if (!msg) return;
-    setInput("");
-    setMessages((m) => [...m, { id: Date.now(), role: "user", text: msg }]);
+  const handleImageSelect = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      onToast("Choose a JPEG, PNG, or WebP image.", "error");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      const base64 = dataUrl.split(",")[1] || "";
+      if (!base64) {
+        onToast("Unable to read that image. Please choose another file.", "error");
+        return;
+      }
+      setSelectedImage({ name: file.name, mimeType: file.type, base64, dataUrl });
+    };
+    reader.onerror = () => onToast("Unable to read that image. Please choose another file.", "error");
+    reader.readAsDataURL(file);
+  };
+
+  const buildSystemInstruction = () => {
+    const baseGuardrail =
+      "You are Dr. Paws, a warm and knowledgeable AI veterinary assistant inside the PetPal app. You MUST ONLY answer questions related to pets, animal health, pet nutrition, behavior, vaccines, and pet care. If the user asks about ANY unrelated topic (such as video games, movies, coding, math, politics, finance, or general trivia), or uploads an image unrelated to pets, politely decline in 1–2 sentences and state that you can only help with pet care and health.";
+
+    if (!isPremium) {
+      return `${baseGuardrail}\n\nAccount Tier: PetPal Free Plan. Give helpful, warm general pet care and veterinary advice. You do not have access to this user's live IoT feeder sensors or private medical vault telemetry.`;
+    }
+
+    const vacList = data.vaccines
+      .map((v) => `${v.name}: ${v.due}${v.lastDone ? ` (Last: ${v.lastDone})` : ""}`)
+      .join("; ");
+    const schedList = data.schedules
+      .map((s) => `${s.label} at ${s.time} ${s.ampm} (${s.portion}g, ${s.active ? "Active" : "Paused"})`)
+      .join("; ");
+    const recList = data.records
+      .slice(0, 5)
+      .map((r) => `[${r.date}] ${r.type}: ${r.note}`)
+      .join("; ");
+    const actList = data.activity
+      .slice(0, 6)
+      .map((a) => `${a.time}: ${a.label} (${a.amount})`)
+      .join("; ");
+
+    return [
+      baseGuardrail,
+      "",
+      "Account Tier: PetPal Premium (Live Pet Data Sync Enabled). Use the live pet telemetry below to give hyper-personalized, accurate recommendations:",
+      `- Active Pet: ${pet.name} (${pet.species}, ${pet.breed}, Age: ${pet.age}, Weight: ${pet.weight} kg)`,
+      `- Calories Eaten Today: ${data.caloriesConsumed || 0} kcal vs Daily Target: ${pet.kcal} kcal`,
+      `- Feeder Connection: ${connectedDevice ? `${connectedDevice.name} (Online)` : "Not connected"}`,
+      `- Smart Feeder Tanks: Food Tank ${data.foodLevel}%, Water Reservoir ${data.waterLevel}%, Dispensed Today: ${data.fedToday || 0}g food & ${data.waterToday || 0}ml water`,
+      `- Smart Bowl Load-Cell: ${data.bowlFood || 0}g in bowl (Status: ${data.bowlStatus || "empty"})`,
+      `- Meal Schedules: ${schedList || "None"}`,
+      `- Vaccination Schedule: ${vacList || "None"}`,
+      `- Medical Records & Allergies: ${recList || "None"}`,
+      `- Recent Activity Log: ${actList || "None"}`,
+    ].join("\n");
+  };
+
+  const sendMsg = async (presetText) => {
+    const typedMessage = (presetText ?? input).trim();
+    if ((!typedMessage && !selectedImage) || typing) return;
+
+    if (isFreeLimitReached) {
+      onOpenPremium("👑 You've reached your 3 free daily Dr. Paws AI questions. Upgrade for unlimited AI consultations!");
+      return;
+    }
+
+    if (!hasApiKey) {
+      setApiError("Dr. Paws AI is currently offline — check API configuration.");
+      return;
+    }
+
+    setApiError("");
+    const imageToSend = selectedImage;
+    const msg = typedMessage || "Please analyze this pet-related image.";
+    if (!presetText) setInput("");
+    setSelectedImage(null);
+
+    const userMsg = {
+      id: `user-${messages.length}`,
+      role: "user",
+      text: msg,
+      imageDataUrl: imageToSend?.dataUrl,
+      imageBase64: imageToSend?.base64,
+      imageMimeType: imageToSend?.mimeType,
+    };
+    const nextMessages = [...messages, userMsg];
+    setMessages(nextMessages);
     setTyping(true);
-    setTimeout(() => {
+
+    // Build Gemini contents from real user/model turns (exclude intro/error UI notices)
+    const contents = nextMessages
+      .filter((m) => !m.isSystemIntro && !m.isError)
+      .map((m) => {
+        const parts = [];
+        if (m.text) parts.push({ text: m.text });
+        if (m.imageBase64) {
+          parts.push({ inlineData: { mimeType: m.imageMimeType, data: m.imageBase64 } });
+        }
+        return { role: m.role === "user" ? "user" : "model", parts };
+      });
+
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: buildSystemInstruction() }],
+            },
+            contents,
+            generationConfig: {
+              temperature: 0.7,
+              maxOutputTokens: 650,
+            },
+          }),
+        }
+      );
+
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errMsg = json?.error?.message || `Gemini API returned HTTP ${response.status}`;
+        throw new Error(errMsg);
+      }
+
+      const replyText =
+        json?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("")
+          .trim() || "I couldn't generate a response just now. Please try rephrasing your pet care question.";
+
+      setMessages((m) => [...m, { id: `ai-${m.length}`, role: "ai", text: replyText }]);
+      onConsumeQuestion();
+    } catch (err) {
+      const message = err?.message || "Failed to reach Google Gemini API.";
+      setApiError(`Gemini API request failed: ${message}`);
+      setMessages((m) => [
+        ...m,
+        {
+          id: `error-${messages.length}`,
+          role: "ai",
+          isError: true,
+          text: `⚠️ Unable to reach Gemini API (${message}). Please try again later.`,
+        },
+      ]);
+      onToast("❌ Gemini API request failed. Please try again later.", "error");
+    } finally {
       setTyping(false);
-      setMessages((m) => [...m, {
-        id: Date.now() + 1, role: "ai",
-        text: generateResponse(msg),
-      }]);
-    }, 1100);
+    }
   };
 
   const renderText = (text) =>
@@ -2460,54 +3304,86 @@ const AiVetTab = ({ pet, vaccines, caloriesConsumed, isPremium, onOpenPremium })
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full">
       {/* ── Chat Area ── */}
-      <div className="lg:col-span-8 flex flex-col" style={{ minHeight: 520 }}>
+      <div className="lg:col-span-8 flex flex-col" style={{ minHeight: 540 }}>
         <Card className="flex flex-col flex-1 overflow-hidden p-0">
-          <div className="px-6 py-4 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
-                <Bot size={18} className="text-blue-600" />
+          {/* Header */}
+          <div className="px-6 py-4 border-b border-stone-100 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-[#1E4D3B]/10 rounded-xl flex items-center justify-center">
+                  <Bot size={18} className="text-[#1E4D3B]" />
+                </div>
+                <div>
+                  <p className="font-bold text-stone-800">Dr. Paws AI Assistant</p>
+                  <p className="text-xs text-[#4A7C59] font-medium flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full inline-block" />
+                    Google Gemini 3.5 Flash-Lite · {isPremium ? `Synced: ${pet.name}` : "General Pet Care Mode"}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="font-bold text-stone-800">Dr. Paws AI Assistant</p>
-                <p className="text-xs text-emerald-600 font-medium flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full inline-block" /> Active context: {pet.name} ({pet.breed})
-                </p>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isPremium ? (
+                  <Badge variant="green">👑 Unlimited Questions + Live Pet Data Sync</Badge>
+                ) : (
+                  <Badge variant={remainingFree === 0 ? "red" : "amber"}>
+                    Free Plan: {remainingFree}/{FREE_DAILY_AI_LIMIT} questions remaining today
+                  </Badge>
+                )}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="gray">Simulated AI Vet Assistant</Badge>
-              <Badge variant={isPremium ? "amber" : "blue"}>
-                {isPremium ? "👑 Priority AI Insights" : "Smart Telemetry Synced"}
-              </Badge>
-            </div>
+            {!hasApiKey && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium px-3.5 py-2 rounded-xl flex items-center gap-2" role="status">
+                <WifiOff size={14} className="shrink-0" />
+                <span>Dr. Paws AI is currently offline — check API configuration.</span>
+              </div>
+            )}
+            {apiError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-3.5 py-2 rounded-xl flex items-center gap-2" role="status">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>{apiError}</span>
+              </div>
+            )}
           </div>
 
+          {/* Messages */}
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4" style={{ maxHeight: 380 }}>
             {messages.map((m) => (
               <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                 {m.role === "ai" && (
-                  <div className="w-8 h-8 bg-blue-100 rounded-xl flex items-center justify-center mr-2 mt-0.5 shrink-0">
-                    <Bot size={14} className="text-blue-600" />
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center mr-2 mt-0.5 shrink-0 ${
+                    m.isError ? "bg-red-100" : "bg-[#1E4D3B]/10"
+                  }`}>
+                    <Bot size={14} className={m.isError ? "text-red-600" : "text-[#1E4D3B]"} />
                   </div>
                 )}
-                <div className={`max-w-[78%] text-sm leading-relaxed rounded-2xl px-4 py-3 ${
+                <div className={`max-w-[78%] text-sm leading-relaxed rounded-2xl px-4 py-3 whitespace-pre-wrap ${
                   m.role === "user"
-                    ? "bg-amber-500 text-white rounded-br-sm"
+                    ? "bg-[#E07A5F] text-white rounded-br-sm"
+                    : m.isError
+                    ? "bg-red-50 border border-red-200 text-red-700 rounded-bl-sm"
                     : "bg-stone-50 border border-stone-100 text-stone-700 rounded-bl-sm"
                 }`}>
-                  {renderText(m.text)}
+                  {m.imageDataUrl && (
+                    <img
+                      src={m.imageDataUrl}
+                      alt="Image shared with Dr. Paws"
+                      className="block max-h-56 max-w-full rounded-xl mb-2 object-contain"
+                    />
+                  )}
+                  {m.text && renderText(m.text)}
                 </div>
               </div>
             ))}
             {typing && (
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-blue-100 rounded-xl flex items-center justify-center shrink-0">
-                  <Bot size={14} className="text-blue-600" />
+                <div className="w-8 h-8 bg-[#1E4D3B]/10 rounded-xl flex items-center justify-center shrink-0">
+                  <Bot size={14} className="text-[#1E4D3B]" />
                 </div>
                 <div className="bg-stone-50 border border-stone-100 rounded-2xl rounded-bl-sm px-4 py-3">
                   <div className="flex gap-1 items-center">
                     {[0, 1, 2].map((i) => (
-                      <span key={i} className="w-2 h-2 bg-blue-400 rounded-full animate-bounce"
+                      <span key={i} className="w-2 h-2 bg-[#4A7C59] rounded-full animate-bounce"
                         style={{ animationDelay: `${i * 0.15}s` }} />
                     ))}
                   </div>
@@ -2517,78 +3393,134 @@ const AiVetTab = ({ pet, vaccines, caloriesConsumed, isPremium, onOpenPremium })
             <div ref={endRef} />
           </div>
 
+          {/* Quick Chips + Input / Limit Gate */}
           <div className="px-6 pb-5 pt-3 border-t border-stone-100 space-y-3">
-            <div className="flex gap-2 flex-wrap">
-              {chips.map((c) => (
+            {isFreeLimitReached ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-stone-800">
+                    Free Plan Daily Limit Reached (0/{FREE_DAILY_AI_LIMIT} remaining)
+                  </p>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Unlock unlimited Gemini vet consultations synced with {pet.name}'s live sensor &amp; medical data.
+                  </p>
+                </div>
                 <button
-                  key={c}
-                  onClick={() => sendMsg(c)}
-                  className="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium px-3 py-1.5 rounded-full border border-blue-100 transition-colors"
+                  onClick={() => onOpenPremium()}
+                  className="bg-gradient-to-r from-[#E07A5F] to-amber-500 hover:opacity-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
-                  {c}
+                  <Crown size={14} /> Upgrade to Premium for Unlimited AI Vet Consultations
                 </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-2xl px-4 py-2.5">
-              <input
-                className="flex-1 text-sm focus:outline-none bg-transparent text-stone-700 placeholder-stone-400"
-                placeholder={`Ask Dr. Paws about ${pet.name}...`}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && sendMsg()}
-              />
-              <button
-                onClick={() => sendMsg()}
-                className="w-9 h-9 bg-amber-500 hover:bg-amber-600 rounded-xl flex items-center justify-center transition-colors active:scale-95"
-              >
-                <Send size={15} className="text-white" />
-              </button>
-            </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex gap-2 flex-wrap">
+                  {chips.map((c) => (
+                    <button
+                      key={c}
+                      disabled={typing || !hasApiKey || isFreeLimitReached}
+                      onClick={() => sendMsg(c)}
+                      className="bg-emerald-50/70 hover:bg-emerald-100 text-[#1E4D3B] text-xs font-medium px-3 py-1.5 rounded-full border border-emerald-200/70 transition-colors disabled:opacity-50"
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedImage && (
+                  <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-[#FAF8F5] p-2.5">
+                    <img
+                      src={selectedImage.dataUrl}
+                      alt={`Preview of ${selectedImage.name}`}
+                      className="h-16 w-16 rounded-lg object-cover border border-stone-200"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-stone-600">
+                      {selectedImage.name}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remove selected photo"
+                      onClick={() => setSelectedImage(null)}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-200 hover:text-stone-800"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                )}
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageSelect}
+                  className="hidden"
+                  aria-label="Choose pet photo"
+                />
+                <div className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-2xl px-3 sm:px-4 py-2.5">
+                  <button
+                    type="button"
+                    aria-label="Upload a photo"
+                    title={isPremium ? "Upload a pet photo" : "Premium photo symptom and food label scanner"}
+                    disabled={typing}
+                    onClick={handlePhotoClick}
+                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#1E4D3B] hover:bg-emerald-50 disabled:opacity-50"
+                  >
+                    <ImagePlus size={18} />
+                    {!isPremium && <Lock size={10} className="absolute -right-0.5 -top-0.5 rounded-full bg-white text-[#E07A5F]" />}
+                  </button>
+                  <input
+                    disabled={typing || !hasApiKey || isFreeLimitReached}
+                    className="flex-1 text-sm focus:outline-none bg-transparent text-stone-700 placeholder-stone-400"
+                    placeholder={
+                      isPremium
+                        ? `Ask Dr. Paws about ${pet.name}'s live nutrition, vaccines, or health...`
+                        : "Ask Dr. Paws a pet health or nutrition question..."
+                    }
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && sendMsg()}
+                  />
+                  <button
+                    disabled={typing || (!input.trim() && !selectedImage) || !hasApiKey || isFreeLimitReached}
+                    onClick={() => sendMsg()}
+                    className="w-9 h-9 bg-[#E07A5F] hover:opacity-95 disabled:opacity-40 rounded-xl flex items-center justify-center transition-colors active:scale-95"
+                  >
+                    <Send size={15} className="text-white" />
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </Card>
       </div>
 
-      {/* ── Right Panel: Enhanced AI Diagnostics + Snapshot ── */}
+      {/* ── Right Panel: Live Context Status & Snapshot ── */}
       <div className="lg:col-span-4 space-y-5">
-        <Card className="p-5 bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-100">
+        <Card className="p-5 bg-gradient-to-br from-emerald-50/70 to-[#FAF8F5] border-emerald-100">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-blue-500" />
-              <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">
-                {isPremium ? "Priority AI Diagnostics" : "Proactive AI Insight"}
+              <Sparkles size={16} className="text-[#1E4D3B]" />
+              <p className="text-xs font-bold text-[#1E4D3B] uppercase tracking-wider">
+                {isPremium ? "Live Pet Telemetry Injected" : "General AI Mode"}
               </p>
             </div>
-            {!isPremium && <Lock size={14} className="text-amber-600" />}
+            {!isPremium && <Lock size={14} className="text-[#E07A5F]" />}
           </div>
-          <p className="text-sm text-blue-900 leading-relaxed mb-3">
-            {pet.name}'s eating speed and bowl approach intervals have remained consistent this week. Daily target of <strong>{pet.kcal} kcal</strong> is actively tracked.
-          </p>
-
           {isPremium ? (
-            <div className="space-y-2.5">
-              {diagnosticResult && (
-                <div className="bg-white/80 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 leading-relaxed">
-                  {diagnosticResult}
-                </div>
-              )}
+            <p className="text-sm text-stone-700 leading-relaxed">
+              Dr. Paws receives <strong>{pet.name}'s</strong> live weight ({pet.weight} kg), daily calories ({data.caloriesConsumed || 0}/{pet.kcal} kcal), feeder tanks, vaccines, and medical notes on every query.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-stone-600 leading-relaxed">
+                On the Free Plan, Dr. Paws gives general pet care advice. Upgrade to inject {pet.name}'s live bowl sensors, calorie intake, and vaccine records automatically.
+              </p>
               <button
-                onClick={() =>
-                  setDiagnosticResult(
-                    `✅ Priority Diagnostic Complete: ${pet.name}'s caloric intake (${caloriesConsumed || 0} kcal), hydration cadence, and vaccine readiness show 96% wellness alignment with no anomaly flags.`
-                  )
-                }
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                onClick={() => onOpenPremium()}
+                className="w-full bg-[#E07A5F] hover:opacity-95 text-white text-xs font-bold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm"
               >
-                <Sparkles size={14} /> Run Priority Health Diagnostic
+                <Crown size={14} /> Unlock Live Pet Data Sync
               </button>
             </div>
-          ) : (
-            <button
-              onClick={onOpenPremium}
-              className="w-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm"
-            >
-              <Crown size={14} /> Unlock Enhanced Diagnostics
-            </button>
           )}
         </Card>
 
@@ -2597,9 +3529,9 @@ const AiVetTab = ({ pet, vaccines, caloriesConsumed, isPremium, onOpenPremium })
           <div className="space-y-2.5">
             {[
               { label: "Species / Breed", value: `${pet.species} (${pet.breed})`, color: "text-stone-800" },
-              { label: "Current Weight",  value: `${pet.weight} kg`,             color: "text-blue-600"   },
-              { label: "Daily Target",    value: `${pet.kcal} kcal`,             color: "text-amber-600" },
-              { label: "Next Vaccine",    value: vaccines.find((v) => !v.done)?.name || "All Done", color: "text-emerald-600"},
+              { label: "Current Weight",  value: `${pet.weight} kg`,             color: "text-[#1E4D3B]" },
+              { label: "Daily Target",    value: `${pet.kcal} kcal`,             color: "text-[#E07A5F]" },
+              { label: "Next Vaccine",    value: data.vaccines.find((v) => !v.done)?.name || "All Done", color: "text-[#4A7C59]" },
             ].map(({ label, value, color }) => (
               <div key={label} className="flex items-center justify-between text-sm">
                 <span className="text-stone-500">{label}</span>
@@ -2610,14 +3542,126 @@ const AiVetTab = ({ pet, vaccines, caloriesConsumed, isPremium, onOpenPremium })
         </Card>
 
         <Card className="p-4 border-amber-100 bg-amber-50/70">
-          <p className="text-xs text-amber-800 leading-relaxed">
-            <span className="font-bold">⚠️ Clinical Disclaimer:</span> Dr. Paws AI provides decision support based on smart feeder telemetry. Always contact your licensed vet clinic for emergency triage.
+          <p className="text-xs text-amber-900 leading-relaxed">
+            <span className="font-bold">⚠️ Clinical Disclaimer:</span> Dr. Paws AI enforces strict pet-care topic guardrails and provides veterinary decision support. Always contact a licensed veterinarian for emergencies.
           </p>
         </Card>
       </div>
     </div>
   );
 };
+
+// ─── Tab: VOUCHERS (Partner Vet & Pet Shop Perks) ────────────────────────────
+const VouchersTab = ({ isPremium, claimedVouchers, onClaimVoucher, onOpenPremium }) => (
+  <div className="space-y-6">
+    {/* Banner */}
+    <Card className="p-6 bg-gradient-to-r from-[#1E4D3B] via-[#2A5E49] to-[#4A7C59] text-white border-none">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center shrink-0">
+            <Gift size={24} className="text-amber-300" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full">
+                Thailand Partner Network
+              </span>
+              {isPremium ? (
+                <span className="text-[11px] font-bold bg-amber-400 text-stone-900 px-2.5 py-0.5 rounded-full">
+                  👑 All Perks Unlocked
+                </span>
+              ) : (
+                <span className="text-[11px] font-bold bg-white/20 text-white px-2.5 py-0.5 rounded-full">
+                  🔒 Premium Exclusive
+                </span>
+              )}
+            </div>
+            <h2 className="text-xl font-black">Partner Vet &amp; Pet Shop Vouchers</h2>
+            <p className="text-sm text-emerald-100 mt-0.5">
+              Save over 1,500+ THB on vet checkups, premium kibble, grooming, and 24/7 tele-consults across Thailand.
+            </p>
+          </div>
+        </div>
+
+        {!isPremium && (
+          <button
+            onClick={() => onOpenPremium()}
+            className="bg-[#E07A5F] hover:opacity-95 text-white text-xs font-bold px-5 py-3 rounded-xl shadow-lg transition-all whitespace-nowrap self-start sm:self-center flex items-center gap-2"
+          >
+            <Crown size={15} /> Upgrade to Unlock Vouchers
+          </button>
+        )}
+      </div>
+    </Card>
+
+    {/* Voucher Grid */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      {PARTNER_VOUCHERS.map((v) => {
+        const isClaimed = claimedVouchers.includes(v.id);
+        return (
+          <Card key={v.id} className="overflow-hidden border-stone-200 flex flex-col justify-between">
+            <div>
+              <div className={`bg-gradient-to-r ${v.accent} px-5 py-4 text-white flex items-center justify-between`}>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider opacity-85">{v.category}</p>
+                  <h3 className="text-lg font-black">{v.partner}</h3>
+                </div>
+                <div className="bg-white/20 backdrop-blur-sm px-3 py-1.5 rounded-xl text-sm font-black whitespace-nowrap">
+                  {v.discount}
+                </div>
+              </div>
+
+              <div className="p-5 space-y-3">
+                <p className="text-sm text-stone-600 leading-relaxed">{v.description}</p>
+
+                <div className="flex items-center justify-between text-xs bg-[#FAF8F5] border border-dashed border-stone-300 rounded-xl px-4 py-2.5">
+                  <span className="text-stone-500 font-semibold">Promo Code</span>
+                  {isPremium ? (
+                    <span className="font-mono font-black text-[#1E4D3B] tracking-wider">{v.code}</span>
+                  ) : (
+                    <span className="font-mono font-bold text-stone-400 select-none">••••••••••</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 pb-5 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-stone-400 font-medium">{v.validUntil}</span>
+
+              {!isPremium ? (
+                <button
+                  onClick={() => onOpenPremium("👑 Partner Vet & Pet Shop Vouchers are exclusive to PetPal Premium!")}
+                  className="bg-stone-100 hover:bg-amber-50 text-stone-700 hover:text-[#E07A5F] border border-stone-200 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5"
+                >
+                  <Lock size={13} /> 🔒 Premium Member Exclusive
+                </button>
+              ) : (
+                <button
+                  onClick={() => onClaimVoucher(v)}
+                  className={`text-xs font-bold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+                    isClaimed
+                      ? "bg-emerald-50 text-[#1E4D3B] border border-emerald-200 hover:bg-emerald-100"
+                      : "bg-[#1E4D3B] hover:bg-[#4A7C59] text-white shadow-sm active:scale-95"
+                  }`}
+                >
+                  {isClaimed ? (
+                    <>
+                      <Check size={14} /> Claimed ✓ (Copy Again)
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} /> Claim &amp; Copy Code
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  </div>
+);
 
 // ─── App Root ─────────────────────────────────────────────────────────────────
 export default function App() {
@@ -2635,6 +3679,17 @@ export default function App() {
   const [user, setUser] = useState(null); // null | { name, email, initials }
   const [isPremium, setIsPremium] = useState(false);
   const [billingCycle, setBillingCycle] = useState("yearly"); // 'monthly' | 'yearly'
+  const [dailyUsage, setDailyUsage] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("petpal_ai_daily_usage") || "null");
+      return saved?.date === getLocalDayKey() ? saved : { date: getLocalDayKey(), count: 0 };
+    } catch {
+      return { date: getLocalDayKey(), count: 0 };
+    }
+  });
+  const dailyQuestionsUsed = dailyUsage.count;
+  const [claimedVouchers, setClaimedVouchers] = useState([]);
+
   const [showSignInModal, setShowSignInModal] = useState(false);
   const [signInReason, setSignInReason] = useState("");
   const [showPremiumModal, setShowPremiumModal] = useState(false);
@@ -2644,6 +3699,31 @@ export default function App() {
 
   const [toast, setToast] = useState(null); // { msg, type }
   const [emergency, setEmergency] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("petpal_ai_daily_usage", JSON.stringify(dailyUsage));
+    } catch {
+      // The daily cap still works for this session if storage is unavailable.
+    }
+  }, [dailyUsage]);
+
+  useEffect(() => {
+    const rollover = window.setInterval(() => {
+      const today = getLocalDayKey();
+      setDailyUsage((current) => current.date === today ? current : { date: today, count: 0 });
+    }, 60_000);
+    return () => window.clearInterval(rollover);
+  }, []);
+
+  const consumeDailyQuestion = () => {
+    setDailyUsage((current) => {
+      const today = getLocalDayKey();
+      return current.date === today
+        ? { ...current, count: current.count + 1 }
+        : { date: today, count: 1 };
+    });
+  };
 
   const activePet = pets.find((p) => p.id === activePetId) || pets[0];
   const activeData = petData[activePet.id] || {
@@ -2661,12 +3741,13 @@ export default function App() {
   };
 
   const tabs = [
-    { id: "home",    label: "Home",          shortLabel: "Home",     icon: Home          },
-    { id: "devices", label: "Smart Devices", shortLabel: "Devices",  icon: Wifi          },
-    { id: "sched",   label: "Schedule",      shortLabel: "Schedule", icon: CalendarClock },
-    { id: "health",  label: "Health",        shortLabel: "Health",   icon: HeartPulse    },
-    { id: "ai",      label: "Dr. Paws AI",   shortLabel: "Dr. Paws", icon: Bot           },
-    { id: "premium", label: "Premium",       shortLabel: "Premium",  icon: Crown         },
+    { id: "home",     label: "Home",          shortLabel: "Home",     icon: Home          },
+    { id: "devices",  label: "Smart Devices", shortLabel: "Devices",  icon: Wifi          },
+    { id: "sched",    label: "Schedule",      shortLabel: "Schedule", icon: CalendarClock },
+    { id: "health",   label: "Health",        shortLabel: "Health",   icon: HeartPulse    },
+    { id: "ai",       label: "Dr. Paws AI",   shortLabel: "Dr. Paws", icon: Bot           },
+    { id: "vouchers", label: "Vouchers",      shortLabel: "Vouchers", icon: Ticket        },
+    { id: "premium",  label: "Premium",       shortLabel: "Premium",  icon: Crown         },
   ];
 
   // Helper to mutate active pet's data
@@ -2678,6 +3759,13 @@ export default function App() {
         ...updater(prev[activePet.id]),
       },
     }));
+  };
+
+  const openPremiumUpsell = (customMsg) => {
+    if (customMsg) {
+      setToast({ msg: customMsg, type: "info" });
+    }
+    setShowPremiumModal(true);
   };
 
   // Auth & Upgrade Handlers
@@ -2708,7 +3796,17 @@ export default function App() {
     setShowCheckoutModal(false);
     setShowPremiumModal(false);
     setToast({
-      msg: "👑 Welcome to PetPal Premium! All Pro features are now unlocked.",
+      msg: "👑 Welcome to PetPal Premium! All Pro features & vouchers are now unlocked.",
+      type: "success",
+    });
+  };
+
+  // Voucher Claim Handler
+  const handleClaimVoucher = async (voucher) => {
+    await copyTextToClipboard(voucher.code);
+    setClaimedVouchers((prev) => (prev.includes(voucher.id) ? prev : [...prev, voucher.id]));
+    setToast({
+      msg: `🎟️ Claimed & copied code ${voucher.code} for ${voucher.partner}!`,
       type: "success",
     });
   };
@@ -3097,36 +4195,36 @@ export default function App() {
       )}
 
       {/* ── Top Navigation Bar (Full-Width Header) ── */}
-      <header className="sticky top-0 z-50 w-full bg-white/90 backdrop-blur-md border-b border-stone-100 shadow-sm">
-        <div className="max-w-screen-xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-50 w-full bg-white/90 backdrop-blur-md border-b border-stone-100 shadow-sm print:hidden">
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           {/* Left: Brand Logo & Desktop Navigation */}
-          <div className="flex items-center gap-4 xl:gap-6 min-w-0">
+          <div className="flex items-center gap-3 xl:gap-5 min-w-0">
             <button
               onClick={() => setActiveTab("home")}
-              className="flex items-center gap-2.5 shrink-0 focus:outline-none"
+              className="flex items-center gap-2 shrink-0 focus:outline-none"
             >
-              <div className="w-9 h-9 bg-gradient-to-br from-amber-400 to-[#E07A5F] rounded-xl flex items-center justify-center shadow-md shadow-amber-200">
+              <div className="w-9 h-9 bg-gradient-to-br from-[#E07A5F] to-amber-500 rounded-xl flex items-center justify-center shadow-md shadow-amber-200">
                 <PawPrint size={18} className="text-white" />
               </div>
               <span className="text-lg font-black text-stone-800 tracking-tight">PetPal</span>
             </button>
 
-            {/* Desktop Navigation Tabs (6 clean tabs) */}
-            <nav className="hidden lg:flex items-center gap-1">
-              {tabs.map(({ id, label, icon: Icon }) => {
+            {/* Desktop Navigation Tabs (7 clean tabs) */}
+            <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
+              {tabs.filter((tab) => !isPremium || tab.id !== "premium").map(({ id, label, icon: Icon }) => {
                 const isActive = activeTab === id;
                 const isPremTab = id === "premium";
                 return (
                   <button
                     key={id}
                     onClick={() => setActiveTab(id)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs xl:text-sm font-semibold whitespace-nowrap transition-all ${
+                    className={`flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-all ${
                       isActive
                         ? isPremTab
-                          ? "bg-gradient-to-r from-amber-500 to-[#E07A5F] text-white shadow-sm"
-                          : "bg-amber-100 text-amber-700"
+                          ? "bg-gradient-to-r from-[#E07A5F] to-amber-500 text-white shadow-sm"
+                          : "bg-amber-100 text-[#E07A5F]"
                         : isPremTab
-                        ? "text-amber-700 bg-amber-50/70 hover:bg-amber-100/80"
+                        ? "text-[#E07A5F] bg-amber-50/70 hover:bg-amber-100/80"
                         : "text-stone-500 hover:bg-stone-100 hover:text-stone-700"
                     }`}
                   >
@@ -3139,19 +4237,18 @@ export default function App() {
           </div>
 
           {/* Right: Upgrade Pill, Pet Switcher, Sign In / Account, Emergency Button */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Upgrade Badge (shown when on Free Plan) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isPremium ? (
               <button
                 onClick={() => setShowPremiumModal(true)}
-                className="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-[#E07A5F] hover:opacity-95 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-sm transition-all"
+                className="hidden sm:flex items-center gap-1 bg-gradient-to-r from-[#E07A5F] to-amber-500 hover:opacity-95 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-sm transition-all"
               >
                 <Crown size={12} />
                 Upgrade
               </button>
             ) : (
-              <div className="hidden sm:flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-1.5 rounded-full">
-                <span>👑 PetPal Premium</span>
+              <div className="hidden sm:flex items-center gap-1 bg-[#1E4D3B]/10 border border-[#4A7C59]/30 text-[#1E4D3B] text-xs font-bold px-2.5 py-1.5 rounded-full">
+                <span>👑 Premium</span>
               </div>
             )}
 
@@ -3162,10 +4259,10 @@ export default function App() {
                   setPetOpen((v) => !v);
                   setUserMenuOpen(false);
                 }}
-                className="flex items-center gap-1.5 sm:gap-2 bg-stone-100 hover:bg-stone-200 transition-colors px-2.5 sm:px-3 py-2 rounded-xl"
+                className="flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 transition-colors px-2.5 py-2 rounded-xl"
               >
-                <span className="text-base sm:text-lg">{activePet.emoji}</span>
-                <span className="text-xs sm:text-sm font-semibold text-stone-700 max-w-[75px] sm:max-w-[100px] truncate">
+                <span className="text-base">{activePet.emoji}</span>
+                <span className="text-xs sm:text-sm font-semibold text-stone-700 max-w-[70px] sm:max-w-[90px] truncate">
                   {activePet.name}
                 </span>
                 <ChevronDown size={14} className={`text-stone-500 transition-transform ${petOpen ? "rotate-180" : ""}`} />
@@ -3195,7 +4292,7 @@ export default function App() {
                           <p className="font-bold text-stone-800 truncate">{p.name}</p>
                           <p className="text-xs text-stone-400 truncate">{p.breed}</p>
                         </div>
-                        {activePet.id === p.id && <CheckCircle2 size={15} className="text-amber-500 shrink-0" />}
+                        {activePet.id === p.id && <CheckCircle2 size={15} className="text-[#E07A5F] shrink-0" />}
                       </button>
                     ))}
                   </div>
@@ -3206,23 +4303,19 @@ export default function App() {
                       onClick={() => {
                         setPetOpen(false);
                         if (!isPremium) {
-                          setToast({
-                            msg: "👑 Unlimited Additional Pet Profiles is a PetPal Premium feature!",
-                            type: "info",
-                          });
-                          setShowPremiumModal(true);
+                          openPremiumUpsell("👑 Unlimited Additional Pet Profiles is a PetPal Premium feature!");
                         } else {
                           setShowAddPetModal(true);
                         }
                       }}
-                      className="w-full flex items-center justify-between gap-2 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs py-2.5 px-3 rounded-xl transition-colors border border-amber-200"
+                      className="w-full flex items-center justify-between gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs py-2.5 px-3 rounded-xl transition-colors border border-amber-200"
                     >
                       <span className="flex items-center gap-1.5">
                         <Plus size={14} />
                         Add New Pet
                       </span>
                       {!isPremium && (
-                        <span className="bg-gradient-to-r from-amber-500 to-[#E07A5F] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
+                        <span className="bg-gradient-to-r from-[#E07A5F] to-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
                           👑 Premium
                         </span>
                       )}
@@ -3239,7 +4332,7 @@ export default function App() {
                   setSignInReason("");
                   setShowSignInModal(true);
                 }}
-                className="flex items-center gap-1.5 bg-stone-800 hover:bg-stone-900 text-white text-xs font-bold px-3 sm:px-3.5 py-2 rounded-xl transition-colors shadow-sm"
+                className="flex items-center gap-1.5 bg-[#1E4D3B] hover:bg-[#4A7C59] text-white text-xs font-bold px-3 py-2 rounded-xl transition-colors shadow-sm"
               >
                 <LogIn size={14} />
                 <span>Sign In</span>
@@ -3251,12 +4344,12 @@ export default function App() {
                     setUserMenuOpen((v) => !v);
                     setPetOpen(false);
                   }}
-                  className="flex items-center gap-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1.5 rounded-xl transition-colors"
+                  className="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1.5 rounded-xl transition-colors"
                 >
-                  <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-amber-500 to-[#E07A5F] text-white text-[11px] font-bold flex items-center justify-center">
+                  <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#E07A5F] to-amber-500 text-white text-[11px] font-bold flex items-center justify-center">
                     {user.initials}
                   </div>
-                  <span className="hidden sm:inline text-xs font-bold text-stone-800">{user.name}</span>
+                  <span className="hidden xl:inline text-xs font-bold text-stone-800">{user.name}</span>
                   <ChevronDown size={13} className="text-stone-500" />
                 </button>
 
@@ -3267,7 +4360,7 @@ export default function App() {
                       <p className="text-xs text-stone-400 truncate">{user.email}</p>
                       <div className="mt-2">
                         {isPremium ? (
-                          <Badge variant="amber">👑 PetPal Premium</Badge>
+                          <Badge variant="green">👑 PetPal Premium</Badge>
                         ) : (
                           <Badge variant="gray">Free Plan</Badge>
                         )}
@@ -3280,7 +4373,7 @@ export default function App() {
                             setUserMenuOpen(false);
                             setShowPremiumModal(true);
                           }}
-                          className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-amber-700 hover:bg-amber-50 flex items-center gap-2"
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-[#E07A5F] hover:bg-amber-50 flex items-center gap-2"
                         >
                           <Crown size={14} /> Upgrade to Premium
                         </button>
@@ -3315,20 +4408,20 @@ export default function App() {
       </header>
 
       {/* ── Main Content Area ── */}
-      <main className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8">
-        {/* Page Title & Subtitle */}
+      <main className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8 print:hidden">
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h1 className="text-2xl font-black text-stone-800">
               {tabs.find((t) => t.id === activeTab)?.label}
             </h1>
             <p className="text-sm text-stone-400 mt-0.5">
-              {activeTab === "home"    && `Daily overview, wellness metrics, and care highlights for ${activePet.name}`}
-              {activeTab === "devices" && `Pair compatible 3rd-party Wi-Fi feeders & control ${activePet.name}'s bowl in real time`}
-              {activeTab === "sched"   && `Automated meal schedules synced for ${activePet.name}`}
-              {activeTab === "health"  && `Health records, immunization schedule, and clinical history for ${activePet.name}`}
-              {activeTab === "ai"      && `AI-powered vet assistant — ask anything about ${activePet.name}'s wellness`}
-              {activeTab === "premium" && `Unlock AI diagnostics, unlimited pets, and multi-device smart feeder sync`}
+              {activeTab === "home"     && `Daily overview, wellness metrics, and care highlights for ${activePet.name}`}
+              {activeTab === "devices"  && `Pair compatible 3rd-party Wi-Fi feeders & control ${activePet.name}'s bowl in real time`}
+              {activeTab === "sched"    && `Automated meal schedules synced for ${activePet.name}`}
+              {activeTab === "health"   && `30-day trends, immunization schedule, medical vault & vet summary export for ${activePet.name}`}
+              {activeTab === "ai"       && `Google Gemini-powered AI vet assistant — ask anything about ${activePet.name}'s pet care`}
+              {activeTab === "vouchers" && `Exclusive Thai vet clinic & pet shop discounts for PetPal Premium members`}
+              {activeTab === "premium"  && `Unlock unlimited Gemini AI, 30-day trends, vet exports, and partner vouchers`}
             </p>
           </div>
 
@@ -3391,21 +4484,33 @@ export default function App() {
             records={activeData.records}
             caloriesConsumed={activeData.caloriesConsumed}
             isPremium={isPremium}
-            onOpenPremium={() => setShowPremiumModal(true)}
+            onOpenPremium={openPremiumUpsell}
             onMarkVaccineDone={handleMarkVaccineDone}
             onRescheduleVaccine={handleRescheduleVaccine}
             onAddRecord={handleAddRecord}
             onUpdateWeight={handleUpdateWeight}
+            onNotifySuccess={(msg) => setToast({ msg, type: "success" })}
           />
         )}
         {activeTab === "ai" && (
           <AiVetTab
-            key={activePet.id}
+            key={`${activePet.id}-${isPremium ? "pro" : "free"}`}
             pet={activePet}
-            vaccines={activeData.vaccines}
-            caloriesConsumed={activeData.caloriesConsumed}
+            data={activeData}
+            connectedDevice={connectedDevice}
             isPremium={isPremium}
-            onOpenPremium={() => setShowPremiumModal(true)}
+            dailyQuestionsUsed={dailyQuestionsUsed}
+            onConsumeQuestion={consumeDailyQuestion}
+            onOpenPremium={openPremiumUpsell}
+            onToast={(msg, type) => setToast({ msg, type })}
+          />
+        )}
+        {activeTab === "vouchers" && (
+          <VouchersTab
+            isPremium={isPremium}
+            claimedVouchers={claimedVouchers}
+            onClaimVoucher={handleClaimVoucher}
+            onOpenPremium={openPremiumUpsell}
           />
         )}
         {activeTab === "premium" && (
@@ -3414,6 +4519,7 @@ export default function App() {
             setBillingCycle={setBillingCycle}
             isPremium={isPremium}
             onSubscribe={handleStartSubscribe}
+            onGoToVouchers={() => setActiveTab("vouchers")}
           />
         )}
 
@@ -3437,13 +4543,13 @@ export default function App() {
       </main>
 
       {/* ── Mobile Bottom Nav (xs–lg) ── */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-stone-100 flex shadow-lg z-40">
-        {tabs.map(({ id, shortLabel, icon: Icon }) => (
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-stone-100 flex shadow-lg z-40 print:hidden">
+        {tabs.filter((tab) => !isPremium || tab.id !== "premium").map(({ id, shortLabel, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setActiveTab(id)}
             className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 transition-all ${
-              activeTab === id ? "text-amber-600" : "text-stone-400"
+              activeTab === id ? "text-[#E07A5F]" : "text-stone-400"
             }`}
           >
             <div className={`flex items-center justify-center w-8 h-8 rounded-xl transition-all ${
@@ -3451,7 +4557,7 @@ export default function App() {
             }`}>
               <Icon size={16} strokeWidth={activeTab === id ? 2.5 : 1.8} />
             </div>
-            <span className={`text-[9px] font-semibold leading-tight ${activeTab === id ? "text-amber-600" : "text-stone-400"}`}>
+            <span className={`text-[9px] font-semibold leading-tight ${activeTab === id ? "text-[#E07A5F]" : "text-stone-400"}`}>
               {shortLabel}
             </span>
           </button>
