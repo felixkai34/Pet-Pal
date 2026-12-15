@@ -3245,9 +3245,13 @@ const AiVetTab = ({
         return { role: m.role === "user" ? "user" : "model", parts };
       });
 
-    try {
+    try { // 503 model fallback
+      const models = ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+      let json = null;
+      for (let i = 0; i < models.length; i++) {
+        const model = models[i];
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3264,10 +3268,13 @@ const AiVetTab = ({
         }
       );
 
-      const json = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      json = await response.json().catch(() => ({}));
+      if (!response.ok) { // handle 503 fallback
+        if (response.status === 503 && i < models.length - 1) continue;
         const errMsg = json?.error?.message || `Gemini API returned HTTP ${response.status}`;
         throw new Error(errMsg);
+      } // end error check
+        break;
       }
 
       const replyText =
